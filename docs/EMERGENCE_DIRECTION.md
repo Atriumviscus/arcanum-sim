@@ -8,7 +8,7 @@ Aaron's decision: stop dictating macro rules ("if X then a revolution happens").
 1. **How rich are ordinary people's decisions?** Leaning: every person is a row in the arrays; notable people (mages, rulers, industrialists, officers, anyone the player meets) are full objects with richer decisions.
 2. **What stays explicit?** Institutions are real objects that agents act on (see Institutions). Transitions between regimes emerge. Candidate bridge: regimes fall when armed agents defect or refuse orders ("who holds the guns").
 3. **Migration path:** keep v3's world (map, genetics, classes); replace the politics layer; log every action; cluster into episodes; classify; write the chronicle from the classifier.
-4. **Economics:** not designed yet (see the last section).
+4. **Economics:** first pass written (see Economics); prices, money and credit still open.
 
 ## Aaron's framing
 - From any starting point there are nominally competent states, each stable, declining or growing. That trajectory nudges most attributes slightly and some strongly (trust, will, loyalty).
@@ -111,12 +111,48 @@ Capital is taken, directed and invested in something by someone. Model **project
 - Notable agents decide what to invest in from their goals and expected returns; their competence and honesty affect cost overruns, embezzlement and failure.
 - Projects drive events: a failed canal bankrupts its bank, a reservoir lets a region outgrow its neighbors, an arsenal makes a war thinkable, an embezzled army fund becomes a scandal.
 
-## Economics (not designed yet)
-Placeholder for later thinking:
-- Organizations and households as economic actors; a few goods to start (food, goods, iron, coal, labor).
-- Local markets with prices that adjust to shortage and surplus; trade between regions.
-- Money and credit later (banks, state debt, default).
-- Targets already noted: heavy-tailed wealth, **Engels' pause** (output rising while real wages stagnate, Britain ~1790s–1840s), test the Kuznets curve.
+## Economics (first pass)
+Aaron's framing: resource discovery drives it, and the generated resource maps solve many problems. Ease or difficulty of harvesting and transport; cumulative micro risk of banditry, raiding and seizure; investment in yields and exploration; capacity and demand; business cycles and shocks arising from the micro. These should cause spirals and classifiable events. Population growth and expanding trade are future demand, investments are future supply, reversals happen, and failure should feed back into the forces acting on institutions and leaders. Personalities shape the responses.
+
+**Discovery and knowledge**
+- Deposits exist in the map but are **unknown until found**. Each organization (and rumor network) has its own knowledge layer.
+- Prospecting is a project; geology/arcane knowledge raises the chance of finding things and the accuracy of estimates.
+- Estimates are uncertain and can be wrong (overestimated deposits → busts).
+- A rich find can set off a **rush**: migration, boom towns, prices spiking locally, banditry where state reach is thin (cf. California 1849).
+
+**Extraction and depletion**
+- Easiest deposits get worked first; costs rise as they deplete (diminishing returns). Investment raises yields.
+
+**Transport**
+- Cost by terrain; **water transport is far cheaper than overland** before railways, so rivers and coasts matter. Canals, roads and railways are projects that redraw the cost map.
+- Expected pattern: **von Thünen rings** (perishable and bulky goods produced near cities, others farther out).
+
+**Risk and protection**
+- Banditry, raiding and seizure raise effective transport cost (a risk premium).
+- Protection is something organizations sell: escorts, garrisons, or protection rackets. States and bandits compete to sell it (Charles Tilly: state-making as organized crime).
+
+**Markets and prices**
+- Markets per settlement or region (hundreds), not per person. Households decide consumption as arrays.
+- Prices move with stocks and flows (shortage up, surplus down). No full general equilibrium.
+- Agents know only local and network information, with delays. Information lag is a major source of cycles.
+- Start with one unit of account; money and credit later.
+
+**Expectations, investment and cycles**
+- Investors project demand from what they see (population, trade, prices). Personality shapes the projection: overconfidence, extrapolation, risk appetite, loss aversion.
+- **Investment lag → oscillation:** supply arrives years after the decision, so everyone builds in the boom and the glut arrives together (the "cobweb" or hog cycle).
+- **Credit amplifies:** stability encourages leverage, leverage makes the system fragile (Hyman Minsky); manias, panics and crashes (Charles Kindleberger).
+- **Bank runs are threshold cascades,** the same mechanism as riots.
+
+**Famine**
+- Famines can happen with food present: people lose the income or entitlement to buy it (Amartya Sen; Bengal 1943). The micro markets should be able to produce this.
+
+**Failure feeds back**
+- Leaders and institutions are judged on performance (blame goes to whoever looks responsible).
+- Responses depend on personality: cut losses, double down (sunk cost), or "gamble for resurrection" (losing leaders escalate, as in wars).
+
+**Economic episodes for the classifier:** boom, bust, panic, bank run, bubble, rush, famine, depression, price shock, trade collapse.
+
+**Economic stylized facts to reproduce:** heavy-tailed wealth; **Engels' pause** (output rising while real wages stagnate, Britain ~1790s–1840s); von Thünen rings; cobweb cycles; famines alongside food exports; **price convergence along trade routes** as markets integrate (19th-century grain prices; O'Rourke & Williamson); resource-curse states; test the Kuznets curve.
 
 ## Hindsight classification
 - Log every action as (x, y, time, who, what, organization).
