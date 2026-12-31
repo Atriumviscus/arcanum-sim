@@ -154,6 +154,20 @@ Aaron's framing: resource discovery drives it, and the generated resource maps s
 
 **Economic stylized facts to reproduce:** heavy-tailed wealth; **Engels' pause** (output rising while real wages stagnate, Britain ~1790s–1840s); von Thünen rings; cobweb cycles; famines alongside food exports; **price convergence along trade routes** as markets integrate (19th-century grain prices; O'Rourke & Williamson); resource-curse states; test the Kuznets curve.
 
+## Technology and invention (first pass)
+Aaron's question: can advancements be generated algorithmically or agentically, rather than scripted ("rifling unlocked in 1822")? Yes.
+
+- **Technologies as combinations** (W. Brian Arthur, *The Nature of Technology*; Martin Weitzman's recombinant growth): every technology is built from existing components and principles. Represent known components, principles, materials and capabilities; inventors try combinations.
+- **The "adjacent possible"** (Stuart Kauffman): only combinations of what already exists are reachable, so the frontier grows outward from what's known.
+- **Effects are expressed in sim levers, not hand-written:** yield per resource, extraction cost, transport cost by terrain, lethality, range, health, information speed, construction cost, resistance to magic disruption, energy. A new invention is a bundle of changes to levers, computed from its parts' properties. That keeps it mechanically meaningful without authoring each one.
+- **Inventors are agents:** chance of a breakthrough ≈ ingenuity × access to knowledge (education, networks, academies, libraries) × resources (a patron or firm funding it) × need.
+- **Need pulls invention (induced innovation):** inventors work on what's expensive (Robert Allen: Britain's high wages and cheap coal made steam engines pay first).
+- **Diffusion:** spreads through networks, migration, trade, espionage; slowed by secrecy, guild monopolies, patents, mage-rule suppression.
+- **Multiple independent discovery** (calculus, evolution, the telephone) should emerge when prerequisites mature in several places. Calibration target.
+- **Magic research works the same way:** spells or rituals as combinations of arcane principles, discovered by mages at academies. Includes an arms race: tech that resists magic disruption vs magic that overcomes it.
+- **Names and descriptions:** procedural grammar (Tracery) from the components, or an LLM.
+- **Agentic (LLM) generation:** possible but best kept to world-gen or flavor, not the hot loop. The algorithm decides the mechanics; the LLM proposes names, descriptions or candidate combinations in a fixed schema that the sim validates. Costly and non-reproducible at runtime; a local model on a GTX 1050 is limited to small ones.
+
 ## Hindsight classification
 - Log every action as (x, y, time, who, what, organization).
 - Group into episodes with density-based clustering (DBSCAN / HDBSCAN, scikit-learn).
