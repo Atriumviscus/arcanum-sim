@@ -26,13 +26,14 @@ h1,h2,h3{margin:0;font-weight:400}
 <body>
 <style>
 #app{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh}
-#bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;padding:10px 16px;border-bottom:1px solid var(--line)}
+#bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 16px;border-bottom:1px solid var(--line)}
 #bar h1{font-family:var(--disp);font-size:32px;line-height:1.05}
 #sub{font-size:14px;color:var(--ink2)}
 #clock{margin-left:auto;display:flex;align-items:baseline;gap:8px}
 #year{font-family:var(--disp);font-size:40px;line-height:1}
 #season{color:var(--ink2);font-size:15px;width:4.5em}
-#ctl{display:flex;align-items:center;gap:6px}
+#ctl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 6px}
+#ctl .tog{margin-left:6px}
 .btn{min-height:44px;min-width:44px;padding:0 12px;border-radius:8px;border:1px solid var(--line);background:var(--raise);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
 .btn:hover{border-color:rgba(255,255,255,.25)}
 .btn svg{width:18px;height:18px;fill:currentColor}
@@ -51,8 +52,8 @@ h1,h2,h3{margin:0;font-weight:400}
     <button class="btn" id="fwd" aria-label="Forward one year" title="Forward one year (→)"><svg viewBox="0 0 24 24"><path d="M3 6v12l8-6zM13 6v12l8-6z"/></svg></button>
     <select id="speed" aria-label="Playback speed"><option value="1">1 yr/s</option><option value="2" selected>2 yr/s</option><option value="5">5 yr/s</option><option value="10">10 yr/s</option><option value="25">25 yr/s</option></select>
     <button class="btn" id="next" title="Jump to the next great upheaval">Next upheaval</button>
+    <label class="tog"><input type="checkbox" id="future"> Show the future</label>
   </div>
-  <label class="tog"><input type="checkbox" id="future"> Show the future</label>
 </header>
 
 <style>
@@ -72,6 +73,9 @@ h1,h2,h3{margin:0;font-weight:400}
 #legend svg{width:14px;height:14px;vertical-align:-2px}
 #legend details{margin-top:4px}
 #legend summary{cursor:pointer;color:var(--ink2);min-height:24px}
+#legend>details{margin:0}
+#legend>details>summary{color:var(--ink);font-weight:600}
+#legend>details[open]>summary{margin-bottom:2px}
 #tip{position:absolute;pointer-events:none;background:rgba(10,13,15,.94);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:14px;line-height:1.35;max-width:280px;display:none;z-index:5}
 #tip b{font-weight:600}
 #toasts{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:8px;width:min(360px,calc(100% - 20px));z-index:6;pointer-events:none}
@@ -80,6 +84,7 @@ h1,h2,h3{margin:0;font-weight:400}
 @keyframes tin{from{opacity:0;transform:translateY(-8px)}}
 #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--ink2);font-size:16px}
 #timewrap{position:relative;height:150px;flex:none;border-top:1px solid var(--line);background:var(--panel)}
+@media (max-height:760px) and (min-width:981px){#timewrap{height:126px}#legend{bottom:136px}}
 #tl{display:block;width:100%;height:100%;cursor:ew-resize;touch-action:none}
 </style>
 <div id="stage">
@@ -412,20 +417,23 @@ function legendHTML() {
   const bar = (f, a, b, l, r, mid) => `<div class="bar" style="background:${grad(f, a, b)}"></div><div class="ends"><span>${l}</span>${mid ? `<span>${mid}</span>` : ''}<span>${r}</span></div>`;
   let h = '';
   switch (m) {
-    case 'realms': h = '<b>Realms</b><br>Each colour is one realm for its whole life. Hatching: held by rebels (white) or occupied in war (the occupier’s colour).'; break;
-    case 'rule': h = '<b>How each realm is ruled</b><br>' + M.govs.map((g, i) => sw(SLOT[i], g)).join(''); break;
+    case 'realms': h = '<b>Realms</b>Each colour is one realm for its whole life. Hatching: held by rebels (white) or occupied in war (the occupier’s colour).'; break;
+    case 'rule': h = '<b>How each realm is ruled</b>' + M.govs.map((g, i) => sw(SLOT[i], g)).join(''); break;
     case 'people': h = '<b>People per cell</b>' + bar(BLUE, 0, 1, '0', num(MODES[2].max)); break;
     case 'bread': h = '<b>Bread against its usual price</b>' + bar(DIV, -1, 1, 'half', 'twice', 'usual') + 'Red hatching: people starved this year.'; break;
-    case 'trade': h = '<b>Trade</b><br>The year’s forty biggest cargoes between provinces; thicker lines carry more. Watch them lengthen as roads and railways come.'; break;
+    case 'trade': h = '<b>Trade</b>The year’s forty biggest cargoes between provinces; thicker lines carry more. Watch them lengthen as roads and railways come.'; break;
     case 'reach': h = '<b>How far the state reaches</b>' + bar(BLUE, 0, 1, 'none', 'full'); break;
     case 'unrest': h = '<b>How restless people are</b>' + bar(RED, 0, 1, 'calm', 'in the streets'); break;
     case 'mills': h = '<b>Adults working for firms</b>' + bar(ORANGE, 0, 1, '0%', '40%+') +
       '<span class="lg"><svg viewBox="0 0 14 14"><rect x="3" y="3" width="8" height="8" fill="#ffd3b3"/></svg>firms (white: machine-driven)</span><span class="lg"><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="3" fill="#e24d8b"/></svg>mages</span><span class="lg"><svg viewBox="0 0 14 14">' + SHAPE[5].replace('C', '#b9a5ff') + '</svg>academy</span><br><span class="lg"><svg viewBox="0 0 14 14"><path d="M7 2l4 5-4 5-4-5z" fill="#cfc7b8"/></svg>iron</span><span class="lg"><svg viewBox="0 0 14 14"><rect x="3.5" y="3.5" width="7" height="7" fill="#8d8d8d"/></svg>coal</span><span class="lg"><svg viewBox="0 0 14 14"><circle cx="7" cy="7" r="3.5" fill="#e6c34d"/></svg>gold</span> once found. Grey haze: smoke.'; break;
-    case 'faith': h = '<b>The faith most people keep</b><br>' + M.religions.map((r, i) => sw(SLOT[i % 8], r)).join(''); break;
+    case 'faith': h = '<b>The faith most people keep</b>' + M.religions.map((r, i) => sw(SLOT[i % 8], r)).join(''); break;
     case 'school': h = '<b>Adults who can read</b>' + bar(BLUE, 0, 1, '0%', '100%'); break;
   }
   const key = CATS.map(([n, c], i) => `<span class="lg"><svg viewBox="0 0 14 14">${SHAPE[i].replaceAll('C', c)}</svg>${n}</span>`).join('');
-  return h + `<details ${innerWidth > 700 ? 'open' : ''}><summary>Events on the map</summary>${key}</details>`;
+  // the first bold line is the summary; the rest folds away where the map is short
+  const i = h.indexOf('</b>'), title = h.slice(3, i), body = h.slice(i + 4);
+  const open = legendOpen ?? ($('mapwrap').getBoundingClientRect().height >= 480 || innerWidth <= 980);
+  return `<details ${open ? 'open' : ''}><summary>${title}</summary><div>${body}</div><details ${innerWidth > 700 ? 'open' : ''}><summary>Events on the map</summary>${key}</details></details>`;
 }
 
 // ---------------------------------------------------------------- map drawing
@@ -705,10 +713,11 @@ function namedLately(T) {
 const tl = $('tl'), tctx2 = tl.getContext('2d');
 const tlStat = document.createElement('canvas'), tsctx = tlStat.getContext('2d');
 let TW = 0, TH = 0, TL = 0, tlYear = -2, tlMarks = [];
-const TOP = 24, LANE_H = 16, AX = 20;
+let TOP = 24, LANE_H = 16;
 function sizeTimeline() {
   const r = tl.getBoundingClientRect();
   TW = r.width; TH = r.height; TL = TW > 700 ? 150 : 18;
+  TOP = TH < 140 ? 20 : 24; LANE_H = TH < 140 ? 13 : 16;
   for (const c of [tl, tlStat]) { c.width = Math.round(TW * dpr); c.height = Math.round(TH * dpr); }
   tlYear = -2;
 }
@@ -1050,6 +1059,7 @@ function setTab(t) {
   for (const b of $('tabs').children) b.setAttribute('aria-selected', String(b.id === 'tab-' + t));
   renderPanel();
 }
+let legendOpen = null;
 function setMode(m) {
   st.mode = m;
   for (const b of $('modes').children) b.setAttribute('aria-pressed', String(b.dataset.mode === m));
@@ -1087,6 +1097,7 @@ function epAt(ev) {
 function bind() {
   $('modes').innerHTML = MODES.map(m => `<button data-mode="${m.id}" aria-pressed="false">${esc(m.name)}</button>`).join('');
   $('modes').onclick = ev => { const b = ev.target.closest('button'); if (b) setMode(b.dataset.mode); };
+  $('legend').addEventListener('toggle', ev => { if (ev.target.parentElement === $('legend')) legendOpen = ev.target.open; }, true);
   $('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) setTab(b.id.slice(4)); };
   $('play').onclick = () => { if (st.t >= NT - 1) jump(0); setPlaying(!st.playing); };
   $('back').onclick = () => jump((yearIndex(st.t) - 1) * TPY);
@@ -1188,7 +1199,7 @@ function bind() {
 }
 
 // ---------------------------------------------------------------- the loop
-let lastFrame = performance.now(), lastPanel = 0, lastTick = -1;
+let lastFrame = performance.now(), lastPanel = 0, lastTick = -1, lastPanelYear = -1;
 function frame(now) {
   const dt = Math.min(.1, (now - lastFrame) / 1000);
   lastFrame = now;
@@ -1198,11 +1209,11 @@ function frame(now) {
     checkReveals(before, st.t);
     if (st.t >= NT - 1e-3) { setPlaying(false); setTab('verdict'); }
   }
-  const T = tickNow();
+  const T = tickNow(), yi = yearIndex(st.t);
   if (T !== lastTick) {
     lastTick = T;
     updateYearBits();
-    if (now - lastPanel > 180 && st.tab !== 'trends') { lastPanel = now; renderPanel(false); }
+    if ((now - lastPanel > 180 || yi !== lastPanelYear) && st.tab !== 'trends') { lastPanel = now; lastPanelYear = yi; renderPanel(false); }
   }
   drawMap();
   drawTimeline();
@@ -1220,7 +1231,7 @@ async function start(saved) {
   prepare();
   Object.assign(st, saved || {});
   const M = D.meta;
-  $('sub').textContent = `A world of seed ${M.seed}, ${M.start}–${M.end} · ${num(M.people0)} people at the start, ${num(M.people1)} at the end`;
+  $('sub').textContent = `Seed ${M.seed} · ${M.start}–${M.end} · ${num(M.people0)} people at the start, ${num(M.people1)} at the end`;
   $('load').remove();
   $('legend').hidden = false;
   bind();
