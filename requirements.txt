@@ -1,5 +1,7 @@
-mesa>=3.0
 numpy
+scipy
+scikit-learn
+networkx
 matplotlib
 opensimplex
-networkx
+mesa>=3.0      # only for the older versions (arcanum_sim.py, arcanum_v2.py, arcanum_v3.py)

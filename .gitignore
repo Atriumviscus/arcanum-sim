@@ -8,3 +8,5 @@ venv/
 *_run.png
 *_chronicle.txt
 arcanum_run.png
+*_episodes.csv
+*_world.json
