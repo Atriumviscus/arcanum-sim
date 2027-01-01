@@ -369,6 +369,7 @@ def nature(S):
                   S.trade_flow[np.ix_(ok, ok)].ravel())
     tot = tbs.sum(1, keepdims=True)
     S.trade_by_state = tbs / np.maximum(tot, 1e-9)
+    S.trade_year = S.trade_flow.copy()
     S.trade_flow[:] = 0
     risk = (0.006 + 0.01 * np.clip(dens / 15, 0, 2) + 0.01 * np.clip(trade / (trade.mean() + 1e-9), 0, 3) / 3)
     risk *= 1 - S.immunity / 20

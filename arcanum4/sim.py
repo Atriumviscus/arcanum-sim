@@ -62,7 +62,9 @@ class Sim:
         self.skim_year = np.zeros(n_prov)
         self.harvest_food = np.zeros(n_prov)
         self.famine_deaths = np.zeros(n_prov)
-        self.honor = np.zeros(n_prov)                        # culture of honor: self-help violence
+        # culture of honor: self-help violence. 1750 is a world of duels, feuds and vendettas,
+        # which fade as states and courts take over the settling of scores
+        self.honor = np.full(n_prov, 0.45)
         self.homicides_prov = np.zeros(n_prov)
         self.smog = np.zeros((self.world.W, self.world.H))
         self.healer_field = np.zeros((self.world.W, self.world.H))

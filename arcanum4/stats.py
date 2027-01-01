@@ -25,6 +25,7 @@ class Stats:
         self.price_disp = []
         self.tick_food = []            # (tick, mean food price)
         self.prov_year = []            # per province per year: food price, famine deaths, exports...
+        self.frames = defaultdict(list)  # per province per year, for the viewer (small integers)
         self._food_ticks = []
         self._price_ticks = []
 
@@ -156,7 +157,9 @@ class Stats:
                 soldiers=int((mine & (pp.occ == OCC["soldier"])).sum()),
                 control=float(S.control[S.prov_owner == si].mean()) if (S.prov_owner == si).any() else 0,
                 ruler=st.leader, firms=sum(1 for f in S.firms if f.alive and S.prov_owner[f.prov] == si),
-                industry=st.levers.get("industry", 1.0)))
+                industry=st.levers.get("industry", 1.0), capital=int(st.capital), wars=sorted(int(e) for e in st.wars),
+                mage_policy=int(st.mage_policy), serfdom=bool(st.serfdom), persecutes=int(st.persecutes)))
+        self.frame(food, pop_p, adult)
         # province-year table for famine-with-exports and price convergence checks
         exports = S.food_export_year
         for p in range(S.world.n_prov):
@@ -182,6 +185,61 @@ class Stats:
         S.food_export_year[:] = 0
         S.bandit_income_prov[:] = 0
         S.skim_year[:] = 0
+
+    def frame(self, food, pop_p, adult):
+        """One year of the map for the viewer: a few numbers per province, kept as small integers."""
+        S = self.S
+        pp, w = S.pp, S.world
+        n = w.n_prov
+        alive = pp.alive
+        fr = self.frames
+        i16 = lambda v: np.round(v).astype(np.int32)
+        fr["owner"].append(S.prov_owner.astype(np.int32).copy())
+        fr["pop"].append(pop_p.astype(np.int32))
+        fp = food.mean(0) if len(food) else S.price[:, GD["food"]]
+        fr["food"].append(i16(fp * 100))                                  # bread price, hundredths
+        fr["ctl"].append(i16(np.clip(S.control, 0, 1) * 100))            # the state's reach, %
+        fr["unrest"].append(i16(np.clip(S.unrest_prov, 0, 9.99) * 100))
+        fr["famine"].append(i16(S.famine_deaths))
+        fr["hom"].append(i16(S.homicides_prov))
+        firms = np.zeros(n, np.int32)
+        mech = np.zeros(n)
+        for f in S.firms:
+            if f.alive:
+                firms[f.prov] += 1
+                mech[f.prov] = max(mech[f.prov], f.mechanization)
+        fr["firms"].append(firms)
+        fr["mech"].append(i16(mech * 100))
+        nad = np.bincount(pp.prov[adult], minlength=n)
+        share = lambda m: i16(100 * np.bincount(pp.prov[m], minlength=n) / np.maximum(nad, 1))
+        is_firm = np.zeros(len(S.orgs) + 1, bool)
+        for f in S.firms:
+            if f.alive:
+                is_firm[f.id] = True
+        fr["ind"].append(share(adult & (pp.employer >= 0) & is_firm[np.clip(pp.employer, 0, len(S.orgs))]))  # % working for firms
+        fr["farm"].append(share(adult & (pp.occ == OCC["farmer"])))
+        fr["lit"].append(share(adult & (pp.edu >= 3)))
+        mg = alive & np.isin(pp.occ, [OCC["mage"], OCC["battlemage"], OCC["healer"]])
+        fr["mages"].append(np.bincount(pp.prov[mg], minlength=n).astype(np.int32))
+        rc = np.zeros((n, S.P["religions"]))
+        np.add.at(rc, (pp.prov[alive], pp.religion[alive].astype(int)), 1)
+        fr["rel"].append(np.where(rc.sum(1) > 0, rc.argmax(1), -1).astype(np.int32))
+        fr["liv"].append(i16(100 * np.bincount(pp.prov[adult], pp.living[adult], minlength=n) / np.maximum(nad, 1)))
+        fr["held"].append(S.held_by.astype(np.int32).copy())
+        fr["occ"].append(S.occupier.astype(np.int32).copy())
+        fr["bandits"].append(i16(np.clip(S.bandit_strength, 0, 999)))
+        pm = w.prov_map.ravel()
+        land = pm >= 0
+        smog = np.bincount(pm[land], S.smog.ravel()[land], minlength=n) / np.maximum(w.prov_area, 1)
+        fr["smog"].append(i16(smog * 10))
+        # the year's biggest trade flows between provinces: [from, to, value]
+        tf = getattr(S, "trade_year", None)
+        if tf is not None and tf.any():
+            top = np.argsort(tf.ravel())[::-1][:40]
+            top = top[tf.ravel()[top] > 0]
+            fr["trade"].append([[int(k // n), int(k % n), int(round(tf.ravel()[k]))] for k in top])
+        else:
+            fr["trade"].append([])
 
     def snapshot(self):
         S = self.S

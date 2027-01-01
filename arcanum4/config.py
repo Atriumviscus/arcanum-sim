@@ -29,7 +29,10 @@ PARAMS = dict(
     minor_z=1.9,                # next ~1.7% are minor talents
     marriage_rate=0.25,
     fertility=0.42,             # yearly birth chance for a married woman 16-45 with full nutrition
-    fertility_education=0.05,   # how much each year of schooling lowers fertility (demographic transition)
+    # couples stop having children once they have the family they want: floor + extra * e^(-edu_decay * years
+    # of schooling) * town (off the farm) * health_lever^-health (less hoarding as children stop dying).
+    # Early on few reach it; schooling, towns and medicine bring it towards two.
+    desired_family=dict(floor=1.4, extra=4.0, edu_decay=0.2, town=0.6, health=0.6),
     mortality_infant=0.22,      # Siler model: infant hazard
     mortality_adult=0.008,      # background hazard
     mortality_old=0.00035,      # old-age hazard at age 0 (grows ~9%/yr of age)
@@ -71,7 +74,7 @@ PARAMS = dict(
     soldiers_per_capita=0.015,  # starting army size
 
     # ---------------- Unrest & violence ----------------
-    homicide_base=0.0006,      # yearly chance an average adult attacks someone, before modifiers
+    homicide_base=0.0008,      # yearly chance an average adult attacks someone, before modifiers
     kill_share=0.25,            # share of attacks that kill
     crowd_min=6,                # people needed for a crowd in a cell
     crowd_share=0.15,           # ...and at least this share of the cell's adults

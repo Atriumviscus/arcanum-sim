@@ -8,9 +8,10 @@ history against regularities found in real history.
 
     python arcanum_v4.py                        seed 7, 20,000 people, 1750-2000
     python arcanum_v4.py --seed 3 --pop 40000   another world, more people
-    python arcanum_v4.py --years 120 --json     a shorter run, plus a JSON export for a web viewer
+    python arcanum_v4.py --years 120 --json     a shorter run, plus the viewer's data as JSON
 
 Outputs are written next to this script:
+    arcanum_v4_seed7_viewer.html    the replay viewer: open it in a browser and press play
     arcanum_v4_seed7_run.png        the report figure
     arcanum_v4_seed7_chronicle.txt  the chronicle (the main way to see what happened)
     arcanum_v4_seed7_episodes.csv   every episode with its features, label and cluster
@@ -20,7 +21,7 @@ import argparse
 import os
 import time
 
-from arcanum4 import analysis, report
+from arcanum4 import analysis, report, viewer
 from arcanum4.sim import Sim
 
 
@@ -29,9 +30,9 @@ def main():
     ap.add_argument("--seed", type=int, default=7, help="which world (default 7)")
     ap.add_argument("--pop", type=int, default=20000, help="people at the start (default 20,000)")
     ap.add_argument("--years", type=int, default=250, help="years to run from 1750 (default 250)")
-    ap.add_argument("--json", action="store_true", help="also write a JSON export for a web viewer")
+    ap.add_argument("--json", action="store_true", help="also write the viewer's data as JSON (world.json)")
     ap.add_argument("--out", default=None, help="folder for the outputs (default: next to this script)")
-    ap.add_argument("--no-open", action="store_true", help="don't open the figure when done (Windows)")
+    ap.add_argument("--no-open", action="store_true", help="don't open the viewer in a browser when done")
     args = ap.parse_args()
 
     out = args.out or os.path.dirname(os.path.abspath(__file__))
@@ -47,8 +48,9 @@ def main():
     report.figure(S, R, base + "_run.png")
     report.chronicle(S, R, base + "_chronicle.txt")
     report.episodes_csv(S, R, base + "_episodes.csv")
+    viewer.write(S, R, base + "_viewer.html")
     if args.json:
-        report.world_json(S, R, base + "_world.json")
+        viewer.write_data(S, R, base + "_world.json")
 
     print()
     print("Eras:")
@@ -59,10 +61,11 @@ def main():
         print(f"  {e['start_year']}  {e['name']}  ({e['label']}, {e['deaths']:,} dead)")
     ok = sum(c["ok"] for c in R["scorecard"])
     print(f"Scorecard: {ok} of {len(R['scorecard'])} historical regularities reproduced.")
-    print(f"Done in {time.time() - t0:.0f}s. Wrote {base}_run.png, _chronicle.txt, _episodes.csv"
+    print(f"Done in {time.time() - t0:.0f}s. Wrote {base}_viewer.html, _run.png, _chronicle.txt, _episodes.csv"
           + (", _world.json" if args.json else ""))
-    if os.name == "nt" and not args.no_open:
-        os.startfile(base + "_run.png")
+    if not args.no_open:
+        import webbrowser
+        webbrowser.open("file://" + os.path.abspath(base + "_viewer.html"))
 
 
 if __name__ == "__main__":

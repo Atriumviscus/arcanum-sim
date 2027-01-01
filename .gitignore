@@ -10,3 +10,4 @@ venv/
 arcanum_run.png
 *_episodes.csv
 *_world.json
+site/

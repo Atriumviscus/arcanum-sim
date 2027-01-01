@@ -387,6 +387,7 @@ def trade(S):
     # a railway or a steamer carries what a thousand carts could not
     own = S.prov_owner
     cap = cap * np.maximum(S.lever_arr("transport_land")[own], S.lever_arr("transport_water")[own])
+    S.carry_cap = cap
     risk = S.bandit_risk
     loss = 1 - (1 - risk[:, None]) * (1 - risk[None, :])
     np.fill_diagonal(loss, 0)
@@ -691,7 +692,38 @@ def update_prices(S):
     base = np.array([P["base_price"][g] for g in GOODS])
     pt = base * np.power(np.maximum(cover / target, 0.02), -eps)
     pt = np.clip(pt, base * 0.12, base * 9)
-    S.price = np.sqrt(S.price * pt)
+    new = np.sqrt(S.price * pt)
+    # spatial arbitrage: a market can't sit far below what merchants would pay to carry its goods
+    # away (export parity), nor far above what it costs to bring them in (import parity), net of
+    # carting, tolls, bandits and war. But only as far as the carts can carry: a valley with ten
+    # times the grain its roads can move stays cheap (why frontier farmers made whiskey and fed
+    # hogs: a barrel of spirits or a drove of pigs carried the harvest to market in a form worth
+    # the journey). As railways raise what can be carried, remote prices are pulled into line.
+    cap = getattr(S, "carry_cap", None)
+    if cap is not None and P.get("arbitrage", True):
+        T = S.world.T
+        risk = S.bandit_risk
+        for g, gname in enumerate(GOODS):
+            p = new[:, g]
+            tc = T * P["transport_cost"][gname] * S.border_cost + p[None, :] * (risk[:, None] + risk[None, :])
+            net_to = p[None, :] * (1 - SPREAD) - tc                  # [i, j]: i's goods sold in j
+            landed = p[:, None] * (1 + SPREAD) + tc                  # [j, i]: j's goods landed in i
+            np.fill_diagonal(net_to, -np.inf)
+            np.fill_diagonal(landed, np.inf)
+            if gname == "food":
+                net_to[S.export_ban, :] = -np.inf
+                landed[S.export_ban, :] = np.inf
+            lo = net_to.max(1)
+            hi = landed.min(0)
+            src = landed.argmin(0)
+            surplus = np.maximum(0, S.stock[:, g] - 1.5 * S.dem_ema[:, g]) * p
+            short = np.maximum(0, 1.5 * S.dem_ema[:, g] - S.stock[:, g]) * p
+            w_lo = np.clip(cap / np.maximum(surplus, 1e-9), 0, 1)
+            w_hi = np.clip(cap[src] / np.maximum(short, 1e-9), 0, 1)
+            up = np.where(np.isfinite(lo), np.maximum(0, 0.9 * lo - p), 0) * w_lo
+            down = np.where(np.isfinite(hi), np.maximum(0, p - 1.1 * hi), 0) * w_hi
+            new[:, g] = p + 0.5 * (up - down)
+    S.price = new
 
 
 def settle_public_money(S):

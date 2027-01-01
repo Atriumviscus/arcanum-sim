@@ -179,7 +179,7 @@ def tick(S):
     bm = alive & (pp.occ == OCC["battlemage"]) & emp_state
     loy = np.clip(pp.loy_state, 0, 1)
     comp = np.clip(0.4 + pp.skill[:, SK["admin"]] + 0.2 * pp.iq + 0.15 * pp.C, 0.1, 3)
-    admin = np.bincount(pp.prov[off], (comp * loy)[off], minlength=n)
+    admin = np.bincount(pp.prov[off], (comp * loy)[off], minlength=n).astype(float)
     # indirect rule: before bureaucracies, states governed through the local great men (the squire
     # as magistrate, the parish priest keeping the registers, the town's patricians)
     owner_p = S.prov_owner[pp.prov]

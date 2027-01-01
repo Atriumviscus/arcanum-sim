@@ -21,13 +21,27 @@ pip install -r requirements.txt
 python arcanum_v4.py
 ```
 
-Options: `--seed 3` for another world, `--pop 40000` for more people, `--years 120` for a shorter run, `--json` for a JSON export (see [below](#where-a-front-end-developer-could-help)).
+Options: `--seed 3` for another world, `--pop 40000` for more people, `--years 120` for a shorter run, `--json` to also write the viewer's data as JSON (see [below](#where-a-front-end-developer-could-help)), `--no-open` to skip opening the browser.
 
-With the defaults (20,000 people, 250 years) a run takes a minute or two (about 0.3 seconds per simulated year at 40,000 people, 0.8 at 100,000). It writes three files **next to the script** and opens the figure on Windows:
+With the defaults (20,000 people, 250 years) a run takes a minute or two (about 0.3 seconds per simulated year at 40,000 people, 0.8 at 100,000). It writes four files **next to the script** and opens the viewer in your browser:
 
+- `arcanum_v4_seed7_viewer.html`: the replay viewer (below). One file, no server, works offline
 - `arcanum_v4_seed7_run.png`: the report figure
 - `arcanum_v4_seed7_chronicle.txt`: the history, decade by decade, with what the hindsight pass found
 - `arcanum_v4_seed7_episodes.csv`: every episode with its features, label and cluster (open it in Excel)
+
+---
+
+## The viewer: watch it happen, then see what it was
+
+![The viewer in 1810: a rising in Rhunvaren six years in (hatched provinces are held by rebels), provisionally a civil war, with what history so far says it will become; hindsight will call it a revolution](docs/viewer.png)
+
+The viewer replays the run year by year, a season at a time. Press play (or space) and history unfolds at 2 years a second; drag the timeline to go anywhere. A ready-made one for the default world is in [`docs/arcanum_v4_seed7_viewer.html`](docs/arcanum_v4_seed7_viewer.html): download it and open it in a browser.
+
+- **The map** shows each year as it was: realms and their borders, provinces held by rebels or occupied in war (hatched), and the acts of the last two years (crowds, riots, battles, seizures of power, bandit raids, magic) fading as they age. Ten modes: realms, rule (government), people, bread (its price against the usual, famine hatched), trade (the year's biggest cargoes), the state's reach, unrest, mills and magic (firms, mines, mages, academies, smoke), faith, schooling.
+- **Foresight, then hindsight.** While something is happening, nobody knows what it is. An episode under way is just "Trouble in Ashmark, Rhunvaren", with a provisional label that is re-judged every season from what has happened so far (`rebellion? → civil war?`) and a forecast from history so far: what the earlier episodes most like it at the same age turned into ("civil war 58%"). When it ends, hindsight names it and says why: "the Traditionalist Revolution of 1804 in Rhunvaren", a revolution, because the junta gave way to a monarchy. On the timeline, episodes sit in the lane of their current label and move when they're relabelled. In the default world the halfway forecast names the final kind 58% of the time, against 26% for always guessing the commonest kind.
+- **Panels:** *Now* (what's under way, wars, what hindsight just named, the realms, the tally so far), *Inspect* (click a province, a realm or an episode), *Chronicle*, *Trends* (twelve measures up to the current year) and the *Verdict* once the run is over: the eras, the kinds of upheaval, foresight against hindsight, and the scorecard.
+- **Show the future** switches the suspense off: the whole timeline, the full trends and the verdict.
 
 ---
 
@@ -36,33 +50,32 @@ With the defaults (20,000 people, 250 years) a run takes a minute or two (about 
 From the chronicle of one run (seed 7, 20,000 people):
 
 ```
-== the 1860s  ·  An Age of Strife ====================
-  1860  Halian Larkcrest of Falgard combines the metalled wagon and the paddle carbine clipper into the sprung carriage.
-  1860  Ashoria: Monarchy gives way to Junta (coup by General Marian Wyrmspire).
-  1860  Peace between Falgard and Calesse: Falgard takes 4 provinces.
-  1861  Wilor Brookford, leader of Brookford's rising, is executed.
-  1861  Ostthal breaks away from Rhunvaren under Raa Valecote (Theocracy).
-  1861  Faeys Ravenholm raises 86 in Malgard, claiming faith.
-  1861  Socialist ideas take root in Ostthal.
-  1862  Peace between Osthal and Falgard: Osthal takes 2 provinces, Falgard takes 2 provinces.
-  1862  Osthal declares war on Calesse.
-  1864  Faeys Ravenholm, leader of Ravenholm's rising, is executed.
-  1866  Aeine Hawford of Osthal combines the metalled wagon and the sprung locomotive into the iron-railed wagon carriage.
-  1866  Rhunvaren: Monarchy gives way to Junta (coup by General Rasald Elderwood).
-  1866  Eline Goldwood founds the Ostthal Reform League (liberal).
-  1867  Ulo Mireholm, leader of Mireholm's rising, is executed.
-  1867  Yselle Larkbrook founds the Rhunvaren Loyal Restoration (traditionalist).
-  1869  Ashoria defaults on 29 crowns of debt; its creditors are ruined.
-  1860s Heloria drove out 3 mages over the decade.
-  1860s Falgard drove out 69 mages over the decade.
+== the 1800s  ·  An Age of Machines ====================
+  1800  Peace between Calesse and Ashoria: Ashoria takes 1 province.
+  1801  Ashoria declares war on Calesse.
+  1802  Prospectors find a rich iron deposit in Thalost.
+  1802  Ivo Hawholm founds the Falgard Loyal Restoration (traditionalist).
+  1805  Prospectors find a rich coal deposit in Mormark.
+  1806  Perus Redhollow of Calesse combines the drained drill seed and the powered frame engine into the seed plough.
+  1806  Edan Blackward raises 95 in Renwick, claiming the throne.
+  1807  Peace between Wesenne and Falgard: Falgard takes 1 province.
+  1807  Falgard declares war on Ashoria.
+  1807  Peace between Calesse and Ashoria: Ashoria takes 2 provinces.
+  1808  The Kingdom of Wesenne is no more (lost all its lands).
+  1808  Peace between Ashoria and Falgard: no lands change hands.
+  1808  Falgard declares war on Calesse.
+  1809  Peace between Calesse and Falgard: Falgard takes 1 province.
+  1809  Helys Frostwick founds the Rhunvaren Loyal Restoration (traditionalist).
    In hindsight:
-   * The Rhunvaren Civil War (1868–1898) — civil war: 1,392 at its height; 2,166 dead; across 5 provinces; 30 years; led by members of the elite; after the treasury defaulted; in wartime. Junta gave way to Monarchy; followed by mage expulsion.
-   * The Ashmark Mage Terror of 1868–1877 — mage terror: 176 at its height; 148 dead; 9 years; after the treasury defaulted.
-   * also 5 coups, 1 war, 1 bread riot
-   * The Ashholt Famine of 1861–1871: 151 starved in 5 provinces (war).
-   * The Ashholt Famine of 1868–1871: 72 starved in 3 provinces (war).
-   * The Pelaine Famine of 1867–1869: 63 starved in 4 provinces (grain exported while people starved).
-   * and 12 smaller famines
+   * The Traditionalist Revolution of 1804 in Rhunvaren — revolution: 462 at its height; 338 dead; across 8 provinces; 10 years; led by members of the elite. Junta gave way to Monarchy.
+   * The Rhunvaren Civil War (1800–1803) — civil war: 251 at its height; 89 dead; across 4 provinces; 4 years; led by members of the elite.
+   * The War of Ashoria and Calesse — war: 5 battles, 17 dead; 2 provinces changed hands, Ashoria the gainer.
+   * also 2 wars, 1 mage terror, 1 witch-hunt, 1 riots, 1 riot
+   * The Eskaine Famine of 1809–1810: 39 starved in 3 provinces (war).
+   * The Kelholt Famine of 1809–1812: 39 starved in 4 provinces (war).
+   * The Eskaine Famine of 1801–1802: 33 starved in 2 provinces (poverty).
+   * and 3 smaller famines
+   * bandits plagued the roads (8 outbreaks of brigandage)
 ```
 
 ---
@@ -137,7 +150,8 @@ A year has four seasons. Fast things happen every season: markets clear, moods s
 | `arcanum4/magic.py`, `tech.py` | Mages and academies; generated technology |
 | `arcanum4/eventlog.py`, `stats.py` | The raw record and the yearly measurements |
 | `arcanum4/analysis.py` | Hindsight: episodes, labels, clusters, eras, factions, scorecard |
-| `arcanum4/report.py` | The figure, the chronicle, the CSV and JSON exports |
+| `arcanum4/report.py` | The figure, the chronicle and the CSV export |
+| `arcanum4/viewer.py`, `viewer.html` | The replay viewer: the data it needs, and the page itself |
 | `tools/seeds.py` | Runs many worlds in parallel and reports how often each scorecard item holds: how to judge a tuning change |
 
 Libraries: numpy, scipy, scikit-learn, networkx, matplotlib, opensimplex.
@@ -146,15 +160,17 @@ Libraries: numpy, scipy, scikit-learn, networkx, matplotlib, opensimplex.
 
 ## Where a front-end developer could help
 
-The model is fully separate from its rendering, and `python arcanum_v4.py --json` writes `arcanum_v4_seed7_world.json` with:
+The model is fully separate from its rendering. `arcanum4/viewer.py` packs a run into one JSON document, and `arcanum4/viewer.html` (plain HTML, CSS and JavaScript, no libraries) is the reference front end that reads it. `python arcanum_v4.py --json` also writes the JSON on its own (`arcanum_v4_seed7_world.json`): an array with one section per line, `{"k": name, "v": value}`:
 
-- `terrain` and `province`: the map grid (cell values), plus `province_names`
-- `snapshots`: every 25 years, which realm owns each province and each realm's name and government
-- `series`: every yearly measurement (population, prices, real wages, homicide, literacy, governments...)
-- `episodes`: everything the hindsight pass found, with dates, deaths, size, place (`x`, `y`, provinces) and label
-- `eras`: the named periods
+- `meta`: seed, years, map size, seasons per year, the names of act kinds, governments, religions and label groups
+- `map`: terrain, province and river grids (flat, cell = x × height + y), province names, capitals and neighbours, deposits with the year each was found, academies
+- `realms` and `realmYears`: every realm's life, lineage, governments and rulers; each year, each realm's government, people, provinces, soldiers, revenue, debt, legitimacy, ruler, wars and policies
+- `frames`: each year, a few integers per province: owner, people, bread price, the state's reach, unrest, famine deaths, murders, firms, share working for firms or on farms, literacy, mages, faith, rebel holder, occupier, bandits, smoke, plus the year's biggest trade flows
+- `acts`: every act of the record (season, cell, kind, size, deaths, episode)
+- `episodes`: everything the hindsight pass found, with its label and why, its running labels while it lasted and the forecasts made of it
+- `series`, `eras`, `econ` (famines and crises), `notes` (the chronicle), `typology`, `foresight`, `scorecard`
 
-A browser app could replay 250 years on a canvas or WebGL map with a timeline scrubber, highlight episodes on the map as they happen, and link the chronicle to places and dates.
+A 3D map, a game client or a newspaper generator could be built on the same file.
 
 ---
 
@@ -181,12 +197,14 @@ Run v3 with `pip install mesa` and `python arcanum_v3.py`.
 - **Money must be conserved.** In early v4, market dealers paid for everything offered even when broke, quietly printing money; investment costs vanished instead of paying builders; a household's spending was split using purses that had already been topped up. Each leak produced its own depression or hyperinflation. Every payment now has a payer and a payee.
 - **Resources set the clock.** Coal seams sized for a decade ran out before industry could start, and every world sank back into a farming trap. Sized for generations, industry took off.
 - **Technology has to stay specialised.** When each invention averaged its parents' strengths, everything drifted toward "industry" and medicine stalled, so no world got its mortality transition. Inventors now work on a specific problem, picked by what hurts.
+- **Mechanisms need the right quantity to act on.** Couples now stop having children once they have the family they want, as historians found they did. The first version counted only children under 16, so mothers of grown-up children never felt "done" and the population grew fortyfold. Counting every living child, and letting the wanted size fall with schooling, town life and the survival of children, gave every seed a demographic transition.
 
 ---
 
 ## Roadmap
 
-- **Interface.** A browser viewer on top of the JSON export: scrub the map through time, click episodes and realms.
+- **Interface.** The viewer is the first version: watch, scrub, inspect. Next: follow a person or a house through the years, and a newspaper of each year written from the record.
+- **Taking part.** The player as someone inside the history, not above it (see `docs/EMERGENCE_DIRECTION.md`).
 - **More of the person.** Likes and dislikes, richer loyalty and trust, memories of particular events.
 - **Reference tables.** Causes of war 1700–1919 and the era's raw resources, as data the sim reads.
 - **Scale.** The engine is vectorized; the next step is profiling at 100,000+ people.

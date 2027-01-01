@@ -12,8 +12,9 @@ and `docs/DESIGN_NOTES.md` for the history of v1–v3.
   by rules like "if unrest > X then revolution".
 
 ## Running
-- `python arcanum_v4.py` (latest; `--seed`, `--pop`, `--years`, `--json`). Outputs PNG, chronicle and
-  episodes CSV next to the script. v1–v3 (`arcanum_sim.py`, `arcanum_v2.py`, `arcanum_v3.py`) still run.
+- `python arcanum_v4.py` (latest; `--seed`, `--pop`, `--years`, `--json`, `--no-open`). Writes the viewer
+  (`arcanum_v4_seed7_viewer.html`, opened in the browser), PNG, chronicle and episodes CSV next to the
+  script. v1–v3 (`arcanum_sim.py`, `arcanum_v2.py`, `arcanum_v3.py`) still run.
 - Dependencies: `pip install -r requirements.txt`. v4 needs numpy, scipy, scikit-learn, networkx,
   matplotlib, opensimplex (not Mesa).
 
@@ -25,6 +26,15 @@ and `docs/DESIGN_NOTES.md` for the history of v1–v3.
 - `eventlog.py` records acts, institutional changes and notes without interpretation.
 - `analysis.py` reads the record afterwards: episodes, labels, clusters, eras, factions, scorecard.
 - `report.py` writes the figure, chronicle and exports.
+- `viewer.py` packs a run into the JSON the viewer reads (one section per line; this is the contract for
+  any front end), and `viewer.html` is the viewer: plain HTML, CSS and JavaScript, no libraries. The data
+  is embedded for offline use; a published copy fetches `world.json` beside it.
+- `stats.frame()` records what the map shows each year (a few small integers per province). When you add
+  a mechanic worth seeing, add it there and to the viewer (a map mode, a legend line, an inspector fact).
+- The viewer shows foresight before hindsight: while an episode is under way it gets a running label
+  (re-judged from what has happened so far) and a forecast from episodes that had already ended
+  (`analysis.foresight`). Never let the viewer show a final label, name or outcome before the episode
+  ends unless "Show the future" is on.
 
 ## Conventions
 - Each major version is a new file or package; keep older versions runnable.
@@ -38,5 +48,7 @@ and `docs/DESIGN_NOTES.md` for the history of v1–v3.
   what happened.
 - **Judge any tuning change across 10+ seeds**, not one run, using the scorecard and the series. Watch
   for runaway feedback loops and for rules based on averages or nominal prices that break at scale.
-- Keep the chronicle readable: it's the main way to see what the sim did.
+- Keep the chronicle and the viewer readable: they're how Aaron sees what the sim did. After changing the
+  viewer, open it in headless Chrome (Playwright and `/usr/bin/google-chrome` are in the sandbox), check
+  the console for errors and look at screenshots at desktop and phone widths.
 - Update `docs/EMERGENCE_DIRECTION.md` when decisions or findings change.

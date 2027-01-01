@@ -545,19 +545,3 @@ def episodes_csv(S, R, path):
                          "|".join(e["ideologies"]), e["elite_led"], out, round(c.get("food_ratio", 1.0), 2),
                          c.get("at_war", ""), c.get("default_before", ""), e.get("cluster", ""),
                          round(e["significance"], 2)])
-
-
-def world_json(S, R, path):
-    """A compact export for a web viewer: map, realms over time, episodes, yearly series."""
-    w = S.world
-    snaps = {int(y): dict(owner=[int(v) for v in s["owner"]], states=[list(x[:2]) + [bool(x[3])] for x in s["states"]])
-             for y, s in S.stats.snapshots.items()}
-    data = dict(seed=S.P["seed"], width=w.W, height=w.H, terrain=w.terrain.T.tolist(), province=w.prov_map.T.tolist(),
-                province_names=list(w.prov_names), snapshots=snaps,
-                series={k: [float(x) for x in v] for k, v in S.stats.series.items()},
-                episodes=[dict(name=e["name"], label=e["label"], start=e["start_year"], end=e["end_year"],
-                               deaths=e["deaths"], peak=e["peak"], x=e["x"], y=e["y"], provinces=e["provinces"])
-                          for e in R["episodes"] if e["family"] != "banditry"],
-                eras=[dict(start=e["start"], end=e["end"], name=e["name"]) for e in R["eras"]])
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f)

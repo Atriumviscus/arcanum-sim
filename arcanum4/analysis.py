@@ -139,11 +139,35 @@ def _split_lulls(A, members, gap=8, max_years=20, tpy=4):
             cut = np.flatnonzero(np.diff(tt) > g) + 1
             out.extend(np.split(piece, cut))
         pieces = out
+    # a struggle that never pauses is still cut into phases of at most ~20 years, at its quietest
+    # season (as historians split the Thirty Years' War into its Bohemian, Danish and Swedish phases)
+    pieces = [q for p in pieces if len(p) for q in _split_long(A, p, max_years * tpy)]
     return [p for p in pieces if len(p)]
 
 
-def _describe(S, A, kinds, members, family):
-    """Features of one episode, read off its acts and off what changed around it."""
+def _split_long(A, piece, max_ticks):
+    tt = A["tick"][piece]
+    if len(piece) < 2 or tt[-1] - tt[0] <= max_ticks:
+        return [piece]
+    lo, hi = tt[0] + max_ticks // 4, tt[-1] - max_ticks // 4
+    d = np.diff(tt)
+    inner = np.flatnonzero((tt[:-1] >= lo) & (tt[1:] <= hi))
+    if len(inner) == 0:
+        inner = np.arange(len(d))
+    j = int(inner[np.argmax(d[inner])])
+    if d[j] <= 1:                                   # it never paused: cut at its least active season
+        ticks, counts = np.unique(tt, return_counts=True)
+        mid = (ticks >= lo) & (ticks <= hi)
+        if mid.any():
+            quiet = ticks[mid][np.argmin(counts[mid])]
+            j = int(np.searchsorted(tt, quiet, side="right") - 1)
+    j = min(max(j, 0), len(piece) - 2)
+    return _split_long(A, piece[:j + 1], max_ticks) + _split_long(A, piece[j + 1:], max_ticks)
+
+
+def _describe(S, A, kinds, members, family, horizon=None, context=None):
+    """Features of one episode, read off its acts and off what changed around it. With a horizon,
+    only what had happened by that tick counts (the episode as it looked while under way)."""
     ticks = A["tick"][members]
     t0, t1 = int(ticks.min()), int(ticks.max())
     ks = Counter(kinds[members])
@@ -170,9 +194,9 @@ def _describe(S, A, kinds, members, family):
                            for b in movements),
              mage_led=any(getattr(b, "leader_mage", False) or b.goal == "mage_coup" for b in movements),
              leaders=[b.leader for b in movements if b.leader >= 0],
-             x=float(A["x"][members].mean()), y=float(A["y"][members].mean()))
-    e["outcome"] = _outcomes(S, e)
-    e["context"] = _context(S, e)
+             x=float(A["x"][members].mean()), y=float(A["y"][members].mean()), members=[int(m) for m in members])
+    e["outcome"] = _outcomes(S, e, horizon)
+    e["context"] = _context(S, e) if context is None else context
     return e
 
 
@@ -195,9 +219,11 @@ def build_wars(S, A, kinds, is_war):
             wars.append(w)
     last = S.tick
     for key, w in open_w.items():
-        w["end"] = last
+        # a war nobody ended by treaty ends when one of the two realms does
+        ends = [(S.states[s].ended - S.P["start_year"] + 1) * S.TPY - 1 for s in key if S.states[s].ended >= 0]
+        w["end"] = max(w["start"], min([last] + ends))
         w["gains"] = {}
-        w["ongoing"] = True
+        w["ongoing"] = not ends
         wars.append(w)
     war_idx = np.flatnonzero(is_war)
     war_org = A["org"][war_idx]
@@ -219,7 +245,8 @@ def build_wars(S, A, kinds, is_war):
                  volume=int(A["n"][sel].sum()), deaths=deaths, provinces=provs, n_prov=len(provs),
                  states=[a, b], state=a, attacker=a, defender=b, orgs=[], movements=[], goals=[], ideologies=[],
                  elite_led=True, mage_led=False, leaders=[], gains=gains, ongoing=w.get("ongoing", False),
-                 x=float(A["x"][sel].mean()) if len(sel) else 0.0, y=float(A["y"][sel].mean()) if len(sel) else 0.0)
+                 x=float(A["x"][sel].mean()) if len(sel) else 0.0, y=float(A["y"][sel].mean()) if len(sel) else 0.0,
+                 members=[int(m) for m in sel])
         e["outcome"] = dict(winner=a if ga > gb else b if gb > ga else -1, provinces_changed=ga + gb,
                             state_ended=[s for s in (a, b) if S.states[s].ended >= 0
                                          and S.states[s].ended <= e["end_year"] + 1])
@@ -228,15 +255,27 @@ def build_wars(S, A, kinds, is_war):
     return out
 
 
-def _outcomes(S, e):
-    """What changed in the episode's realms from its start to two years after its end."""
-    lo, hi = e["start"] - 1, e["end"] + 2 * S.TPY
+def _changes_between(S, lo, hi):
+    """The institutional changes logged between two ticks (the log is in time order)."""
+    ch = S.log.changes
+    if getattr(S, "_change_ticks_n", -1) != len(ch):
+        S._change_ticks = np.array([c["tick"] for c in ch], int)
+        S._change_ticks_n = len(ch)
+    a, b = np.searchsorted(S._change_ticks, [lo, hi], side="left")[0], \
+        np.searchsorted(S._change_ticks, hi, side="right")
+    return ch[a:b]
+
+
+def _outcomes(S, e, horizon=None):
+    """What changed in the episode's realms from its start to two years after its end (or, for an
+    episode still under way, up to the moment it is looked at)."""
+    lo, hi = e["start"] - 1, (e["end"] + 2 * S.TPY if horizon is None else horizon)
     sts = set(e["states"])
     mv = set(e["movements"])
     out = dict(gov_change=None, ruler_change=None, seized_by=None, new_state=None, concession=None,
                collapse=False, coup=False)
-    for c in S.log.changes:
-        if c["tick"] < lo or c["tick"] > hi or c["state"] not in sts and c.get("parent", -9) not in sts:
+    for c in _changes_between(S, lo, hi):
+        if c["state"] not in sts and c.get("parent", -9) not in sts:
             continue
         k = c["kind"]
         if k == "government" and c["old"] != c["new"] and out["gov_change"] is None:
@@ -348,6 +387,110 @@ def classify(S, e):
     if acts.get("protest", 0):
         return ("protest movement" if n >= 3 else "protest"), "peaceful crowds made demands"
     return "disturbance", "scattered trouble"
+
+
+# ============================================================ 2b. foresight
+# what an episode looked like while it was happening, and what the history so far said it would become
+FC_CLASS = {"riot": "riots", "bread riot": "bread riots", "strike": "strikes", "strike wave": "strikes",
+            "protest": "protests", "protest movement": "protests"}
+
+
+def fc_class(label):
+    return FC_CLASS.get(label, label)
+
+
+def _fc_vec(e, age):
+    a = e["acts"]
+    n = max(e["n_acts"], 1)
+    sh = lambda *ks: sum(a.get(k, 0) for k in ks) / n
+    c = e["context"]
+    return [np.log1p(e["n_acts"]), np.log1p(e["peak"]), np.log1p(e["deaths"]), np.log1p(e["n_prov"]),
+            np.log1p(age), sh("riot"), sh("protest"), sh("strike"),
+            sh("uprising", "seizure", "battle", "skirmish", "siege"), sh("pogrom", "lynching", "massacre", "mage_attack"),
+            sh("mutiny", "coup", "repression"), float(e["elite_led"]), min(c.get("food_ratio", 1.0), 3.0) - 1,
+            float(e["mage_led"])] + [2.0 * float(g in e["goals"]) for g in ("revolution", "seize", "secede", "mage_coup",
+                                                                            "warlord")]
+
+
+def foresight(S, episodes, k=12, max_age=80):
+    """At every season an episode is under way, label it again from what had happened by then (no
+    hindsight), and forecast what it will become from the episodes that had already run their course:
+    those that lasted at least as long and looked most like it at the same age. Their final labels,
+    weighted by likeness, are the forecast. Adds e["running"] = [[tick, label], ...] (changes only)
+    and e["forecast"] = [[tick, n, [[class, %], ...]], ...]. Returns how good the forecasts were."""
+    A = S.log.acts_array()
+    if len(A) == 0:
+        return None
+    kinds = np.array([ACT_KINDS[k] for k in A["kind"]])
+    pol = [e for e in episodes if e["family"] == "political" and e.get("members")]
+    rows = {}
+    for e in pol:
+        m = np.asarray(e["members"], int)
+        ticks = A["tick"][m]
+        order = np.argsort(ticks, kind="stable")
+        m, ticks = m[order], ticks[order]
+        r = []
+        for t in np.unique(ticks):
+            pe = _describe(S, A, kinds, m[ticks <= t], "political", horizon=int(t), context=e["context"])
+            if e["outcome"].get("gov_change") is None:       # credited to another episode in hindsight
+                pe["outcome"]["gov_change"] = None
+            lab, _ = classify(S, pe)
+            r.append((min(int(t - e["start"]), max_age - 1), int(t), _fc_vec(pe, t - e["start"] + 1), lab))
+        rows[e["id"]] = r
+        run = []
+        for _, t, _, lab in r:
+            if not run or run[-1][1] != lab:
+                run.append([t, lab])
+        e["running"] = run
+    if len(pol) < 20:
+        return None
+    # each episode's look at every age (the last look so far, held until its end)
+    ids = [e["id"] for e in pol]
+    pos = {i: j for j, i in enumerate(ids)}
+    nf = len(rows[ids[0]][0][2])
+    V = np.zeros((len(ids), max_age, nf), np.float32)
+    for i in ids:
+        r = rows[i]
+        cur = 0
+        for age in range(max_age):
+            while cur + 1 < len(r) and r[cur + 1][0] <= age:
+                cur += 1
+            V[pos[i], age] = r[cur][2]
+    final = np.array([rows[i][-1][2] for i in ids], float)
+    sd = final.std(0)
+    sd[sd == 0] = 1
+    V /= sd.astype(np.float32)
+    end = np.array([e["end"] for e in pol])
+    dur = np.array([e["end"] - e["start"] for e in pol])
+    cls = np.array([fc_class(e["label"]) for e in pol])
+    hits = []
+    for e in pol:
+        fc = []
+        r = rows[e["id"]]
+        mid = r[len(r) // 2][1] if r else None
+        for age, t, vec, _ in r:
+            cand = np.flatnonzero((end < t) & (dur >= age))
+            if len(cand) < 5:
+                cand = np.flatnonzero(end < t)
+            if len(cand) < 5:
+                continue
+            d = np.sqrt(((V[cand, age] - np.asarray(vec, np.float32) / sd) ** 2).sum(1))
+            near = cand[np.argsort(d)[:k]]
+            wts = 1 / (np.sort(d)[:k] + 0.5)
+            tally = defaultdict(float)
+            for c, wv in zip(cls[near], wts):
+                tally[c] += wv
+            tot = sum(tally.values())
+            top = sorted(tally.items(), key=lambda kv: -kv[1])[:3]
+            fc.append([t, int(len(cand)), [[c, int(round(100 * v / tot))] for c, v in top]])
+            if t == mid:
+                base = Counter(cls[cand]).most_common(1)[0][0]
+                hits.append((top[0][0] == fc_class(e["label"]), base == fc_class(e["label"])))
+        e["forecast"] = fc
+    if not hits:
+        return None
+    h = np.array(hits, float)
+    return dict(n=len(hits), accuracy=float(h[:, 0].mean()), base_rate=float(h[:, 1].mean()))
 
 
 def _farmers_rose(S, e):
@@ -943,9 +1086,10 @@ def analyze(S):
         e["name"] = name_episode(S, e)
         e["significance"] = significance(S, e)
     types = typology(episodes)
+    fore = foresight(S, episodes)
     econ = economic_episodes(S)
     era_list = eras(S, episodes)
     facs = factions(S)
     cards = scorecard(S, episodes, econ)
     return dict(episodes=episodes, typology=types, economic=econ, eras=era_list, factions=facs, scorecard=cards,
-                label_counts=Counter(e["label"] for e in episodes))
+                label_counts=Counter(e["label"] for e in episodes), foresight=fore)

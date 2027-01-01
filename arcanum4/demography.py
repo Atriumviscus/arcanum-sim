@@ -250,14 +250,21 @@ def births(S):
     if len(mothers) == 0:
         return
     am = a[mothers]
-    # the demographic transition: schooled mothers, town life and, with a lag, the knowledge that
-    # most children now survive (the health lever) all bring births down
+    # the demographic transition as couples lived it: they stop once they have the family they
+    # want (John Knodel found the decline began as stopping after the desired number of children,
+    # not as spacing). Desired size falls with schooling and town life, and as children stop dying
+    # parents stop "hoarding" births against the losses they expect; child deaths still raise the
+    # births needed to reach it, so falling mortality brings births down with a lag.
+    fam = P["desired_family"]
+    kids = (S.kin_mother >= 0) & alive
+    surviving = np.bincount(S.kin_mother[kids], minlength=pp.n)[mothers]
     lev_h = S.lever_arr("health")[S.prov_owner[pp.prov[mothers]]]
+    want = fam["floor"] + fam["extra"] * np.exp(-fam["edu_decay"] * pp.edu[mothers]) \
+        * np.where(pp.occ[mothers] == OCC["farmer"], 1.0, fam["town"]) * lev_h ** -fam["health"]
+    stop = surviving >= want + rng.normal(0, 0.5, len(mothers))
     p = (P["fertility"] * np.exp(-((am - 25) / 8.5) ** 2) * 1.15
          * np.clip(pp.nutr_yr[mothers], 0.3, 1.0) ** 2
-         * np.exp(-P["fertility_education"] * pp.edu[mothers])
-         * np.where(pp.occ[mothers] == OCC["farmer"], 1.0, 0.9)
-         * lev_h ** -0.3)
+         * np.where(stop, 0.12, 1.0))
     mo = mothers[rng.random(len(mothers)) < p]
     fa = sp[mo]
     k = len(mo)

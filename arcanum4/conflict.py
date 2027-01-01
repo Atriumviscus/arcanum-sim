@@ -491,6 +491,8 @@ def coups(S):
             continue
         for gpid in list(st.generals):
             g = pp.one(gpid)
+            if gpid == st.leader:               # a junta's own chief can't overthrow himself
+                continue
             if g < 0 or pp.amb[g] < 0.6 or pp.loy_state[g] > 0.35:
                 continue
             sol = loyal_soldiers(S, si)
