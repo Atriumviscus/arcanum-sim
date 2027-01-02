@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Arcanum history replay</title>
-<meta name="claude:search" content="A replay viewer for a simulated history of magic and industry from 1750 to 2000. Press play to watch realms rise and fall on a map while riots, rebellions, wars and famines break out, carry a provisional label and a forecast from earlier history while they unfold, and are named in hindsight when they end. Dark map-room look with map modes, a timeline, trend charts and a scorecard, like a strategy game's map modes or a legends mode for an agent-based simulation.">
+<meta name="claude:search" content="A replay viewer for a simulated history of crowns, noble houses, magic and industry, from the late middle ages to the modern world. Press play to watch realms rise and fall on a map while riots, rebellions, wars and famines break out, carry a provisional label and a forecast from earlier history while they unfold, and are named in hindsight when they end. Dark map-room look with map modes, a timeline, trend charts and a scorecard, like a strategy game's map modes or a legends mode for an agent-based simulation.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -149,6 +149,29 @@ th,td{padding:4px 6px;text-align:right;border-bottom:1px solid var(--line);white
 th:first-child,td:first-child{text-align:left}
 th{color:var(--ink2);font-weight:600}
 canvas.sp{width:100%;height:44px;display:block;margin:2px 0 6px}
+.sh{flex:none;display:inline-block;vertical-align:middle;filter:drop-shadow(0 1px 1px rgba(0,0,0,.5))}
+.hrow .grow{display:flex;flex-direction:column;line-height:1.25}
+.hrow .m{font-family:var(--disp);font-style:italic;color:var(--ink2);font-size:14px}
+.blazon{display:flex;gap:14px;align-items:center;margin:4px 0 8px}
+.blazon .m{font-family:var(--disp);font-style:italic;font-size:18px;color:var(--ink2)}
+ul.tree,ul.tree ul{list-style:none;margin:0;padding:0}
+ul.tree ul{margin-left:9px;padding-left:11px;border-left:1px solid var(--line)}
+ul.tree li{padding:2px 0;font-size:14px}
+ul.tree .who{color:var(--ink)}
+ul.tree .dead{color:var(--ink2)}
+ul.tree .t{color:var(--ac);font-size:13px}
+ul.tree .x{color:var(--bad);font-size:13px}
+.link{cursor:pointer;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:3px}
+.link:hover{text-decoration-color:var(--ac)}
+#prologue{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:16px;background:radial-gradient(ellipse at center,rgba(14,18,20,.86),rgba(8,10,12,.97));overflow:auto}
+#prologue .in{max-width:640px;width:100%;margin:auto}
+#prologue h2{font-family:var(--disp);font-size:clamp(30px,6vw,46px);line-height:1.05;margin:0 0 6px}
+#prologue p{margin:8px 0;color:var(--ink2);font-size:16px}
+#prologue .realm{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+#prologue .realm .d{font-size:21px;line-height:1.15}
+#prologue .realm .k{font-size:14px}
+#prologue button{margin-top:14px;min-height:46px;padding:0 26px;border-radius:23px;border:1px solid var(--ac);background:rgba(185,165,255,.12);cursor:pointer;font-family:var(--disp);font-size:20px;color:var(--ink)}
+#prologue button:hover{background:rgba(185,165,255,.22)}
 @media (max-width:980px){
   #app{height:auto;display:block}
   #stage{grid-template-columns:minmax(0,1fr)}
@@ -171,6 +194,7 @@ canvas.sp{width:100%;height:44px;display:block;margin:2px 0 6px}
 <aside id="side" aria-label="What is happening">
   <nav id="tabs" role="tablist">
     <button role="tab" id="tab-now" aria-selected="true">Now</button>
+    <button role="tab" id="tab-houses" aria-selected="false">Houses</button>
     <button role="tab" id="tab-inspect" aria-selected="false">Inspect</button>
     <button role="tab" id="tab-chron" aria-selected="false">Chronicle</button>
     <button role="tab" id="tab-trends" aria-selected="false">Trends</button>
@@ -238,6 +262,7 @@ let terr, prov, river, area, cen, pcells, edges, pbound, labelsOf, LANE_OF = {},
 let actT, actX, actY, actK, actN, actD, actE, CAT_OF = [];
 let sigCut = 1e9, lastT = 0, lastYear = -1, dirty = true, hover = -1, hoverEp = -1, pointer = null, foodMed = [];
 const shown = new Set();
+let HOUSE = new Map(), PERS = new Map(), KIDS = new Map(), shieldImg = new Map();
 
 // ---------------------------------------------------------------- loading
 async function loadData() {
@@ -296,9 +321,18 @@ function prepare() {
   realmRows = D.realmYears.map(rows => {
     const m = new Map();
     for (const r of rows) m.set(r[0], {gov: r[1], pop: r[2], provs: r[3], soldiers: r[4], revenue: r[5], debt: r[6],
-      legit: r[7], capital: r[8], ruler: r[9], wars: r[10], ctl: r[11], magePolicy: r[12], serfdom: r[13], persecutes: r[14], industry: r[15]});
+      legit: r[7], capital: r[8], ruler: r[9], wars: r[10], ctl: r[11], magePolicy: r[12], serfdom: r[13], persecutes: r[14], industry: r[15],
+      authority: r[16] ?? -1, law: r[17] ?? '', house: r[18] ?? -1, regent: r[19] ?? 0, lords: r[20] ?? 0});
     return m;
   });
+  // noble houses and their kin
+  HOUSE = new Map((D.houses || []).map(h => [h.id, h]));
+  PERS = new Map((D.people || []).map(p => [p[0], p]));
+  KIDS = new Map();
+  for (const p of D.people || []) for (const par of [p[7], p[8]]) if (PERS.has(par) && PERS.get(par)[1] === p[1]) {
+    if (!KIDS.has(par)) KIDS.set(par, []);
+    if (!KIDS.get(par).includes(p[0])) KIDS.get(par).push(p[0]);
+  }
   // the great episodes get a notice when hindsight names them
   const sigs = D.episodes.filter(e => e.family !== 'banditry').map(e => e.sig).sort((a, b) => b - a);
   sigCut = sigs.length ? sigs[Math.min(sigs.length - 1, Math.max(6, Math.floor(sigs.length * 0.06)))] : 1e9;
@@ -367,6 +401,7 @@ function laneOf(e, T) {
 const MODES = [
   {id: 'realms', name: 'Realms', alpha: .6, labels: true},
   {id: 'rule', name: 'Rule', alpha: .62, labels: true},
+  {id: 'lords', name: 'Lords', alpha: .66},
   {id: 'people', name: 'People', alpha: .9},
   {id: 'bread', name: 'Bread', alpha: .9},
   {id: 'trade', name: 'Trade', alpha: .35, labels: true},
@@ -382,6 +417,7 @@ function provColor(p, yi) {
   switch (m) {
     case 'realms': case 'trade': return o >= 0 ? hex(SLOT[realm(o).slot]) : null;
     case 'rule': { const r = o >= 0 ? row(yi, o) : null; return r ? hex(SLOT[r.gov]) : null; }
+    case 'lords': { const h = f.lord ? f.lord[yi][p] : -1; return h >= 0 ? houseColor(h) : (o >= 0 ? [70, 74, 76] : null); }
     case 'people': return BLUE(Math.log1p(f.pop[yi][p] / area[p]) / Math.log1p(MODES[2].max));
     case 'bread': return DIV(clamp(Math.log2(dear(p, yi)), -1, 1));
     case 'reach': return BLUE(f.ctl[yi][p] / 100);
@@ -399,6 +435,7 @@ function provText(p, yi) {
   switch (st.mode) {
     case 'realms': case 'trade': line = rr ? `${esc(D.meta.govs[rr.gov])}, ${num(f.pop[yi][p])} people` : `${num(f.pop[yi][p])} people`; break;
     case 'rule': line = rr ? esc(D.meta.govs[rr.gov]) : 'ungoverned'; break;
+    case 'lords': { const h = f.lord ? HOUSE.get(f.lord[yi][p]) : null; line = h ? `held by ${esc(h.name)}` : (o >= 0 ? 'held by the crown itself' : 'no lord'); break; }
     case 'people': line = `${num(f.pop[yi][p])} people, ${(f.pop[yi][p] / area[p]).toFixed(1)} per cell`; break;
     case 'bread': line = `bread ${(f.food[yi][p] / 100).toFixed(2)}, ${dear(p, yi).toFixed(2)}× the usual` + (f.famine[yi][p] ? `; ${num(f.famine[yi][p])} starved` : ''); break;
     case 'reach': line = `the state reaches ${f.ctl[yi][p]}%`; break;
@@ -419,6 +456,7 @@ function legendHTML() {
   switch (m) {
     case 'realms': h = '<b>Realms</b>Each colour is one realm for its whole life. Hatching: held by rebels (white) or occupied in war (the occupier’s colour).'; break;
     case 'rule': h = '<b>How each realm is ruled</b>' + M.govs.map((g, i) => sw(SLOT[i], g)).join(''); break;
+    case 'lords': h = '<b>Who holds each county</b>Each colour is a noble house, with its arms on its lands; grey is held by the crown itself. Watch counties pass by inheritance, marriage, grant and the sword.'; break;
     case 'people': h = '<b>People per cell</b>' + bar(BLUE, 0, 1, '0', num(MODES[2].max)); break;
     case 'bread': h = '<b>Bread against its usual price</b>' + bar(DIV, -1, 1, 'half', 'twice', 'usual') + 'Red hatching: people starved this year.'; break;
     case 'trade': h = '<b>Trade</b>The year’s forty biggest cargoes between provinces; thicker lines carry more. Watch them lengthen as roads and railways come.'; break;
@@ -549,7 +587,7 @@ function drawStatic(yi) {
   // hatching: rebels and occupiers in the political modes, famine in the bread mode
   for (let p = 0; p < area.length; p++) {
     if (!area[p]) continue;
-    if (st.mode === 'realms' || st.mode === 'rule') {
+    if (st.mode === 'realms' || st.mode === 'rule' || st.mode === 'lords') {
       if (f.held[yi][p] >= 0) hatch(c, p, 'rgba(255,255,255,.55)', 1);
       if (f.occ[yi][p] >= 0) hatch(c, p, SLOT[realm(f.occ[yi][p]).slot], -1, 4);
     }
@@ -569,6 +607,8 @@ function drawStatic(yi) {
   // mode extras
   if (st.mode === 'mills') drawMills(c, yi);
   if (st.mode === 'trade') drawTrade(c, yi);
+  if (st.mode === 'lords') drawLords(c, yi);
+  if (st.mode === 'realms') drawCrowns(c, yi);
   if (mode.labels) drawRealmLabels(c, yi);
 }
 function drawMills(c, yi) {
@@ -632,6 +672,85 @@ function drawRealmLabels(c, yi) {
     c.fillStyle = '#f4f1e8'; c.fillText(realm(r).name, X, Y);
   }
 }
+// ---------------------------------------------------------------- heraldry
+const TINCT = ['#d9a520', '#e9e6dc', '#b8322f', '#2c5fa8', '#2f7d46', '#1d1f22', '#7a4aa0'];
+const SHIELD = 'M2 2h36v22c0 12-8 19-18 22C10 43 2 36 2 24z';
+let shieldUid = 0;
+function chargeSVG(k, c) {
+  switch (k) {
+    case 2: return `<path d="M20 13l2.5 6.2 6.6.4-5.1 4.2 1.7 6.4-5.7-3.6-5.7 3.6 1.7-6.4-5.1-4.2 6.6-.4z" fill="${c}"/>`;           // star
+    case 3: return `<path d="M27 15a9 9 0 1 0 0 14 7 7 0 1 1 0-14z" fill="${c}"/>`;                                            // crescent
+    case 4: return `<circle cx="20" cy="22" r="6" fill="none" stroke="${c}" stroke-width="3"/>`;                               // ring
+    case 5: return `<path d="M20 12l7 10-7 10-7-10z" fill="${c}"/>`;                                                           // lozenge
+    case 6: return `<path d="M13 31V17h3v3h2.5v-3h3v3H24v-3h3v14z" fill="${c}"/>`;                                             // tower
+    case 7: return `<path d="M12 29V17l4.5 5 3.5-7 3.5 7 4.5-5v12z" fill="${c}"/>`;                                            // crown
+    case 8: return `<path d="M13 30c6 2 10-2 7-6s-1-9 7-8" fill="none" stroke="${c}" stroke-width="3.4" stroke-linecap="round"/><circle cx="27.5" cy="15.5" r="2.4" fill="${c}"/>`;  // wyrm
+    case 9: return `<path d="M20 11c5 6 8 9 8 14a8 8 0 0 1-16 0c0-3 2-5 3-8 1 3 2 4 3 4 1-3 1-6 2-10z" fill="${c}"/>`;         // flame
+    case 10: return `<circle cx="20" cy="16" r="4" fill="none" stroke="${c}" stroke-width="2.6"/><path d="M20 20v12M20 27h4M20 31h5" stroke="${c}" stroke-width="2.6" fill="none"/>`;  // key
+    case 11: return `<path d="M20 11l8 14H12z" fill="${c}"/><rect x="18.4" y="25" width="3.2" height="7" fill="${c}"/>`;        // tree
+  }
+  return '';
+}
+function shieldSVG(arms, size = 22) {
+  const [f, o, g, ch, ct] = arms || [3, 0, 0, 0, 0], F = TINCT[f] || TINCT[3], G = TINCT[g] || TINCT[0], C = TINCT[ct] || G, id = 'sh' + (shieldUid++);
+  let body = '';
+  switch (o) {
+    case 1: body = `<rect x="14" y="0" width="12" height="48" fill="${G}"/>`; break;
+    case 2: body = `<rect x="0" y="15" width="40" height="12" fill="${G}"/>`; break;
+    case 3: body = `<path d="M0 0h10l30 36v12h-6L0 8z" fill="${G}"/>`; break;
+    case 4: body = `<path d="M2 36L20 15l18 21v9L20 25 2 45z" fill="${G}"/>`; break;
+    case 5: body = `<rect x="15.5" y="0" width="9" height="48" fill="${G}"/><rect x="0" y="16" width="40" height="9" fill="${G}"/>`; break;
+    case 6: body = `<path d="M0 0h8l32 40v8h-6L0 8zM40 0h-8L0 40v8h6L40 8z" fill="${G}"/>`; break;
+    case 7: body = `<rect x="0" y="0" width="40" height="14" fill="${G}"/>`; break;
+    case 8: body = `<rect x="20" y="0" width="20" height="23" fill="${G}"/><rect x="0" y="23" width="20" height="25" fill="${G}"/>`; break;
+    case 9: body = `<path d="${SHIELD}" fill="none" stroke="${G}" stroke-width="9"/>`; break;
+    case 10: body = `<rect x="20" y="0" width="20" height="48" fill="${G}"/>`; break;
+    case 11: body = `<rect x="0" y="23" width="40" height="25" fill="${G}"/>`; break;
+    case 12: body = [6, 18, 30].map(x => `<rect x="${x}" y="0" width="6" height="48" fill="${G}"/>`).join(''); break;
+    case 13: body = [8, 20, 32].map(y => `<rect x="0" y="${y}" width="40" height="6" fill="${G}"/>`).join(''); break;
+  }
+  return `<svg class="sh" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 48" width="${size}" height="${Math.round(size * 1.2)}" aria-hidden="true"><defs><clipPath id="${id}"><path d="${SHIELD}"/></clipPath></defs>` +
+    `<g clip-path="url(#${id})"><rect width="40" height="48" fill="${F}"/>${body}${chargeSVG(ch, C)}</g><path d="${SHIELD}" fill="none" stroke="rgba(10,12,14,.9)" stroke-width="2"/></svg>`;
+}
+const shieldOf = (hid, size) => { const h = HOUSE.get(hid); return h ? shieldSVG(h.arms, size) : ''; };
+function houseColor(hid) {
+  const h = hash(hid * 7 + 3) * 360, s = .42, l = .44, a = s * Math.min(l, 1 - l);
+  const f = n => { const k = (n + h / 30) % 12; return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
+  return [f(0), f(8), f(4)];
+}
+function shieldImage(hid) {
+  if (shieldImg.has(hid)) return shieldImg.get(hid);
+  const h = HOUSE.get(hid);
+  if (!h) return null;
+  const img = new Image();
+  img.onload = () => { dirty = true; };
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(shieldSVG(h.arms, 40).replace(' class="sh"', ''));
+  shieldImg.set(hid, img);
+  return img;
+}
+function drawShield(c, hid, X, Y, w) {
+  const img = shieldImage(hid);
+  if (img && img.complete && img.naturalWidth) c.drawImage(img, X - w / 2, Y - w * .6, w, w * 1.2);
+}
+function drawLords(c, yi) {
+  const L = D.frames.lord;
+  if (!L) return;
+  const w = clamp(cs * 1.7, 11, 22);
+  for (let p = 0; p < area.length; p++) if (area[p] >= 6 && L[yi][p] >= 0) drawShield(c, L[yi][p], cen[p][0] * cs, cen[p][1] * cs, w);
+}
+function drawCrowns(c, yi) {
+  // the arms of each ruling house at its capital
+  const w = clamp(cs * 2.1, 14, 26);
+  for (const [id, r] of realmRows[yi]) if (r.house >= 0 && r.capital >= 0 && HOUSE.has(r.house))
+    drawShield(c, r.house, cen[r.capital][0] * cs, cen[r.capital][1] * cs - w * .9, w);
+}
+const ROMAN = ['', '', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+const persName = p => p[2] + (p[3] > 1 ? ' ' + (ROMAN[p[3]] || p[3]) : '');
+const holdsAt = (h, y) => h.holds.filter(x => x[1] <= y && y <= x[2]);
+const crownsAt = (h, y) => h.crowns.filter(x => x[1] <= y && y < x[2] || (x[1] <= y && y <= x[2] && x[2] >= D.meta.end));
+const LAWS = {primogeniture: 'the eldest son inherits, daughters if there are no sons', agnatic: 'men only, through the male line',
+  partible: 'the lands are divided among the sons', elective: 'the great lords choose among the kin', arcane: 'the strongest in the art'};
+
 function drawMap() {
   if (!D || !MW) return;
   const yi = yearIndex(st.t);
@@ -672,6 +791,7 @@ function drawMap() {
   const yiNow = yearIndex(st.t);
   if (st.sel && st.sel.k === 'prov') outline(c, [st.sel.id], '#ffffff', 2.4);
   if (st.sel && st.sel.k === 'realm') outline(c, provsOf(st.sel.id, yiNow), '#ffffff', 2.2);
+  if (st.sel && st.sel.k === 'house' && HOUSE.has(st.sel.id)) outline(c, holdsAt(HOUSE.get(st.sel.id), Y0 + yiNow).map(x => x[0]), '#ffffff', 2.2);
   if (st.sel && st.sel.k === 'ep') { const e = D.episodes[st.sel.id]; if (ended(e, Tn) || st.future) outline(c, e.provs, '#d9ceff', 2, [5, 4]); else if (begun(e, Tn)) outline(c, provsSoFar(e, Tn), '#d9ceff', 2, [5, 4]); }
   if (hover >= 0) outline(c, [hover], 'rgba(255,255,255,.75)', 1.4);
 }
@@ -803,6 +923,7 @@ const panel = $('panel');
 function html(tab) {
   const T = tickNow(), yi = yearIndex(st.t);
   if (tab === 'now') return nowHTML(T, yi);
+  if (tab === 'houses') return housesHTML(T, yi);
   if (tab === 'inspect') return inspectHTML(T, yi);
   if (tab === 'chron') return chronHTML(T, yi);
   if (tab === 'trends') return trendsHTML(yi);
@@ -844,7 +965,7 @@ function nowHTML(T, yi) {
   const rows = [...realmRows[yi].entries()].sort((a, b) => b[1].pop - a[1].pop);
   h += `<h3>Realms</h3>`;
   for (const [id, r] of rows) {
-    h += `<div class="row" data-realm="${id}" tabindex="0"><span class="sw" style="background:${SLOT[realm(id).slot]}"></span><span class="grow">${esc(realm(id).name)} <span class="k">· ${esc(D.meta.govs[r.gov])}</span></span><span class="num">${num(r.pop)}</span></div>`;
+    h += `<div class="row" data-realm="${id}" tabindex="0"><span class="sw" style="background:${SLOT[realm(id).slot]}"></span>${r.house >= 0 ? shieldOf(r.house, 18) : ''}<span class="grow">${esc(realm(id).name)} <span class="k">· ${esc(r.ruler || D.meta.govs[r.gov])}${r.regent ? ' (a child; a regent rules)' : ''}</span></span><span class="num">${num(r.pop)}</span></div>`;
   }
   // the tally of what hindsight has named so far
   const tally = D.meta.label_groups.map(() => 0);
@@ -859,6 +980,7 @@ function sparkTag(id) { return `<canvas class="sp" id="${id}"></canvas>`; }
 function inspectHTML(T, yi) {
   if (!st.sel) return '<p class="k">Click a province on the map, or a realm, an episode or a war in the other tabs, to see it here.</p>';
   const s = st.sel, f = D.frames;
+  if (s.k === 'house') return houseHTML(s.id, T, yi);
   if (s.k === 'prov') {
     const p = s.id, o = f.owner[yi][p], rr = o >= 0 ? row(yi, o) : null;
     const eps = D.episodes.filter(e => e.family !== 'banditry' && e.provs.includes(p) && (st.future || begun(e, T))).sort((a, b) => b.sig - a.sig).slice(0, 8);
@@ -869,6 +991,7 @@ function inspectHTML(T, yi) {
       `<dt>Working the land</dt><dd>${f.farm[yi][p]}%</dd><dt>Working for firms</dt><dd>${f.ind[yi][p]}% · ${f.firms[yi][p]} firms</dd>` +
       `<dt>Can read</dt><dd>${f.lit[yi][p]}%</dd><dt>Mages</dt><dd>${f.mages[yi][p]}</dd>` +
       `<dt>Faith</dt><dd>${f.rel[yi][p] >= 0 ? esc(D.meta.religions[f.rel[yi][p]]) : '—'}</dd>` +
+      (f.lord && o >= 0 && rr && rr.lords ? `<dt>County</dt><dd>${HOUSE.has(f.lord[yi][p]) ? `<span class="link" data-house="${f.lord[yi][p]}">${shieldOf(f.lord[yi][p], 16)} ${esc(HOUSE.get(f.lord[yi][p]).name)}</span>` : 'held by the crown'}</dd>` : '') +
       (f.held[yi][p] >= 0 ? `<dt>Held by</dt><dd>${esc(D.bands[f.held[yi][p]]?.name || 'rebels')}</dd>` : '') +
       (f.occ[yi][p] >= 0 ? `<dt>Occupied by</dt><dd>${esc(realm(f.occ[yi][p]).name)}</dd>` : '') + `</dl>` +
       `<h3>People, to ${Y0 + yi}</h3>${sparkTag('sp-pop')}<h3>Bread price</h3>${sparkTag('sp-food')}` +
@@ -880,13 +1003,17 @@ function inspectHTML(T, yi) {
     const rulers = r.rulers.filter(x => st.future || x[0] <= now).slice(-8);
     const eps = D.episodes.filter(e => e.family !== 'banditry' && e.states.includes(s.id) && (st.future || begun(e, T))).sort((a, b) => b.sig - a.sig).slice(0, 8);
     return `<h2>${esc(r.name)}</h2><p class="k">${r.lineage ? esc(cap(r.lineage)) + '. ' : ''}${r.founded <= Y0 ? 'A realm of the old order' : 'Founded ' + r.founded}${r.ended >= 0 && (st.future || r.ended <= now) ? `, fell ${r.ended}` : ''}.</p>` +
-      (rr ? `<dl class="facts"><dt>Rule</dt><dd>${esc(D.meta.govs[rr.gov])}</dd><dt>Ruler</dt><dd>${esc(rr.ruler || '—')}</dd><dt>People</dt><dd>${num(rr.pop)} in ${rr.provs} provinces</dd>` +
+      (rr ? `<dl class="facts"><dt>Rule</dt><dd>${esc(D.meta.govs[rr.gov])}</dd><dt>Ruler</dt><dd>${esc(rr.ruler || '—')}${rr.regent ? ' <span class="k">(a child; a regent rules)</span>' : ''}</dd>` +
+        (HOUSE.has(rr.house) ? `<dt>House</dt><dd><span class="link" data-house="${rr.house}">${shieldOf(rr.house, 16)} ${esc(HOUSE.get(rr.house).name)}</span></dd>` : '') +
+        (rr.lords && rr.authority >= 0 ? `<dt>Crown over lords</dt><dd>${rr.authority}% <span class="k">${rr.authority >= 70 ? '(the lords obey)' : rr.authority >= 40 ? '(the king’s courts run)' : '(the lords do as they please)'}</span></dd>` : '') +
+        (rr.lords && LAWS[rr.law] ? `<dt>Succession</dt><dd>${esc(rr.law)} <span class="k">(${LAWS[rr.law]})</span></dd>` : '') +
+        `<dt>People</dt><dd>${num(rr.pop)} in ${rr.provs} provinces</dd>` +
         `<dt>Soldiers</dt><dd>${num(rr.soldiers)}</dd><dt>Revenue</dt><dd>${rr.revenue.toFixed(0)} a year</dd><dt>Debt</dt><dd>${rr.debt.toFixed(0)}</dd>` +
         `<dt>Legitimacy</dt><dd>${rr.legit}%</dd><dt>Reach</dt><dd>${rr.ctl}%</dd><dt>Mages</dt><dd>${['tolerated and employed', 'zoned away from the works', 'expelled'][rr.magePolicy] || ''}</dd>` +
         `<dt>Serfdom</dt><dd>${rr.serfdom ? 'yes' : 'abolished'}</dd>${rr.persecutes >= 0 ? `<dt>Persecutes</dt><dd>the ${esc(D.meta.religions[rr.persecutes])}</dd>` : ''}` +
         (rr.wars.length ? `<dt>At war with</dt><dd>${rr.wars.map(w => esc(realm(w).name)).join(', ')}</dd>` : '') + `</dl>` : '<p class="k">It no longer exists.</p>') +
       `<h3>How it was ruled</h3><div class="steps">${govs.map(g => `<span class="chip" title="${esc(g[2])}">${g[0]} ${esc(g[1])}</span>`).join('<span class="k">→</span>')}</div>` +
-      (rulers.length ? `<h3>Rulers</h3>` + rulers.map(x => `<div class="note"><span class="y">${x[0]}</span><span>${esc(x[1])} <span class="k">${esc(x[2])}</span></span></div>`).join('') : '') +
+      (rulers.length ? `<h3>Rulers</h3>` + rulers.map(x => `<div class="note"><span class="y">${x[0]}</span><span>${HOUSE.has(x[3]) ? `<span class="link" data-house="${x[3]}">${shieldOf(x[3], 14)}</span> ` : ''}${esc(x[1])} <span class="k">${esc(x[2])}</span></span></div>`).join('') : '') +
       (eps.length ? `<h3>Its upheavals</h3>` + eps.map(epRow).join('') : '');
   }
   const e = D.episodes[s.id];
@@ -902,6 +1029,7 @@ function inspectHTML(T, yi) {
   if (e.family === 'war') {
     const [a, b] = e.states;
     h += `<p><span class="sw" style="display:inline-block;background:${SLOT[realm(a).slot]}"></span> ${esc(realm(a).name)} against <span class="sw" style="display:inline-block;background:${SLOT[realm(b).slot]}"></span> ${esc(realm(b).name)}</p>`;
+    if (e.claimant && (e.cb === 'crown' || e.cb === 'county')) h += `<p class="k">Fought for the claim of ${esc(e.claimant)}${e.basis ? ` (${esc(e.basis)})` : ''}.</p>`;
   }
   h += `<dl class="facts"><dt>Acts</dt><dd>${num(so.k)}</dd><dt>At the height</dt><dd>${num(so.peak)}</dd><dt>Dead</dt><dd>${num(so.dead)}</dd><dt>Provinces</dt><dd>${done ? e.provs.length : provsSoFar(e, T).length + ' so far'}</dd></dl>`;
   if (e.family === 'political') {
@@ -916,15 +1044,74 @@ function inspectHTML(T, yi) {
   if (done && kinds.length) h += `<h3>What was done</h3><p class="k">${kinds.map(([k, n]) => `${n} ${esc(k.replace('_', ' '))}`).join(', ')}</p>`;
   return h;
 }
+function housesHTML(T, yi) {
+  const year = Y0 + yi;
+  if (!HOUSE.size) return '<p class="k">This record has no noble houses.</p>';
+  const rows = [];
+  for (const h of HOUSE.values()) {
+    if (h.founded > year || (h.ended >= 0 && h.ended <= year)) continue;
+    const c = holdsAt(h, year), k = crownsAt(h, year);
+    if (!c.length && !k.length) continue;
+    rows.push([k.length * 100 + c.length, h, c, k]);
+  }
+  rows.sort((a, b) => b[0] - a[0]);
+  let gone = 0;
+  for (const h of HOUSE.values()) if (h.ended >= 0 && h.ended <= year) gone++;
+  return `<h2>The great houses, ${year}</h2><p class="k">${rows.length} houses hold a crown or a county. ${gone ? `${gone} that once did are gone.` : ''}</p>` +
+    rows.slice(0, 60).map(([, h, c, k]) => `<div class="row hrow" data-house="${h.id}" tabindex="0">${shieldSVG(h.arms, 26)}<span class="grow"><span>${esc(h.name)}` +
+      (k.length ? ` <span class="chip">${k.map(x => esc(realm(x[0]).name)).join(', ')}</span>` : '') + `</span><span class="m">${esc(h.motto)}</span></span>` +
+      `<span class="num">${c.length ? `${c.length} ${c.length === 1 ? 'county' : 'counties'}` : ''}</span></div>`).join('') +
+    (rows.length > 60 ? `<p class="k">And ${rows.length - 60} lesser houses.</p>` : '');
+}
+function treeHTML(pid, year, depth, budget) {
+  const p = PERS.get(pid);
+  if (!p || (!st.future && p[5] > year) || budget.n <= 0) return '';
+  budget.n--;
+  const dead = p[6] >= 0 && (st.future || p[6] <= year);
+  const titles = (p[11] || []).filter(t => st.future || t[2] <= year).map(t => t[0] === 'crown' ? `ruler of ${esc(realm(t[1])?.name || '')}` : `${esc(D.map.names[t[1]] || '')}`);
+  const uniq = [...new Set(titles)].slice(0, 4);
+  const violent = dead && p[10] && p[10] !== 'natural';
+  let h = `<li><span class="${dead ? 'dead' : 'who'}">${esc(persName(p))}</span> <span class="k">${p[5]}${dead ? '–' + p[6] : ''}</span>` +
+    (uniq.length ? ` <span class="t">${uniq.join(', ')}</span>` : '') + (violent ? ` <span class="x">${esc(p[10] === 'battle' ? 'killed in battle' : p[10] === 'execution' ? 'executed' : 'killed')}</span>` : '');
+  const kids = (KIDS.get(pid) || []).map(k => PERS.get(k)).filter(k => k && (st.future || k[5] <= year)).sort((a, b) => a[5] - b[5]);
+  if (kids.length && depth < 7) h += '<ul>' + kids.map(k => treeHTML(k[0], year, depth + 1, budget)).join('') + '</ul>';
+  return h + '</li>';
+}
+function houseHTML(id, T, yi) {
+  const h = HOUSE.get(id), year = Y0 + yi;
+  if (!h) return '';
+  if (h.founded > year && !st.future) return '<p class="k">That house has not yet risen.</p>';
+  const c = holdsAt(h, year), k = crownsAt(h, year);
+  const gone = h.ended >= 0 && (st.future || h.ended <= year), noMen = h.extinct >= 0 && (st.future || h.extinct <= year);
+  let out = `<div class="blazon">${shieldSVG(h.arms, 64)}<div><h2>${esc(h.name)}</h2><div class="m">“${esc(h.motto)}”</div></div></div>` +
+    `<p class="k">${esc(cap(h.origin || 'a noble house'))}${h.founded > Y0 ? `, raised ${h.founded}` : ''}${gone ? `; died out ${h.ended}` : noMen ? `; no man of the name has lived since ${h.extinct}` : ''}.</p>`;
+  if (k.length) out += `<h3>Wears the crown of</h3>` + k.map(x => `<div class="row" data-realm="${x[0]}" tabindex="0"><span class="sw" style="background:${SLOT[realm(x[0]).slot]}"></span><span class="grow">${esc(realm(x[0]).name)}</span><span class="num">since ${x[1]}</span></div>`).join('');
+  if (c.length) out += `<h3>Holds</h3><p>${c.map(x => `<span class="link" data-prov="${x[0]}">${esc(D.map.names[x[0]])}</span>`).join(', ')}</p>`;
+  const past = h.crowns.filter(x => x[2] < year || st.future).filter(x => !k.includes(x));
+  if (past.length) out += `<h3>Crowns it has worn</h3>` + past.map(x => `<div class="note"><span class="y">${x[1]}</span><span><span class="link" data-realm="${x[0]}">${esc(realm(x[0]).name)}</span> <span class="k">to ${x[2]}</span></span></div>`).join('');
+  const ev = h.events.filter(x => st.future || x[0] <= year).slice(-14).reverse();
+  if (ev.length) out += `<h3>In the chronicle</h3>` + ev.map(x => `<div class="note"><span class="y">${x[0]}</span><span>${esc(x[1])}</span></div>`).join('');
+  // the family: founders are those whose father is not of the house
+  const mine = (D.people || []).filter(p => p[1] === id);
+  const roots = mine.filter(p => !(PERS.has(p[7]) && PERS.get(p[7])[1] === id) && !(PERS.has(p[8]) && PERS.get(p[8])[1] === id) && (KIDS.get(p[0]) || []).length)
+    .sort((a, b) => a[5] - b[5]);
+  const budget = {n: 140};
+  const tree = roots.map(p => treeHTML(p[0], year, 0, budget)).join('');
+  if (tree) out += `<h3>The family</h3><ul class="tree">${tree}</ul>` + (budget.n <= 0 ? '<p class="k">And more besides.</p>' : '');
+  const wed = (D.marriages || []).filter(m => (m[3] === id || m[4] === id) && (st.future || m[0] <= year)).slice(-10).reverse();
+  if (wed.length) out += `<h3>Marriages with other houses</h3>` + wed.map(m => { const o = m[3] === id ? m[4] : m[3]; return HOUSE.has(o) ? `<div class="note"><span class="y">${m[0]}</span><span><span class="link" data-house="${o}">${shieldOf(o, 14)} ${esc(HOUSE.get(o).name)}</span></span></div>` : ''; }).join('');
+  return out;
+}
 function epRow(e) {
   const T = tickNow(), done = ended(e, T) || st.future;
   return `<div class="row" data-ep="${e.id}" tabindex="0"><span class="grow">${done ? esc(cap(e.name)) : 'Trouble in ' + esc(placeOf(e))} ${chip(done ? e.label : running(e, T), !done)}</span><span class="num">${e.y0}</span></div>`;
 }
-const NOTE_CAT = {government: 'politics', reform: 'politics', accession: 'politics', fall: 'politics', collapse: 'politics',
+const NOTE_CAT = {title: 'houses', marriage: 'houses', extinct: 'houses', succession: 'houses', regency: 'houses', union: 'houses', feud: 'houses',
+  ennobled: 'houses', charter: 'politics', estates: 'politics', schism: 'ideas', plague: 'economy', government: 'politics', reform: 'politics', accession: 'politics', fall: 'politics', collapse: 'politics',
   secession: 'politics', independent: 'politics', party: 'politics', execution: 'politics', rising: 'politics', warlord: 'politics',
   insurgency: 'politics', default: 'economy', persecution: 'politics', 'mage policy': 'magic', expulsion: 'magic', war: 'war', peace: 'war',
   rush: 'economy', pandemic: 'economy', drought: 'economy', 'great death': 'economy', discovery: 'economy', invention: 'ideas', idea: 'ideas', spell: 'magic'};
-const FILTERS = [['all', 'All'], ['hindsight', 'Named'], ['politics', 'Politics'], ['war', 'War'], ['economy', 'Land and money'], ['ideas', 'Ideas'], ['magic', 'Magic']];
+const FILTERS = [['all', 'All'], ['hindsight', 'Named'], ['politics', 'Politics'], ['houses', 'Houses'], ['war', 'War'], ['economy', 'Land and money'], ['ideas', 'Ideas'], ['magic', 'Magic']];
 function chronHTML(T, yi) {
   const year = Y0 + yi, fl = st.filter;
   const items = [];
@@ -1048,6 +1235,25 @@ function toast(e) {
   setTimeout(() => el.remove(), 7000);
 }
 
+// the news of the year, as it would have reached people: a king dead, a crown united, the plague
+const NEWS = {union: 'Two crowns, one head', schism: 'The faith divided', succession: 'The succession', plague: 'Plague',
+  fall: 'A realm falls', independent: 'A new realm', regency: 'A child on the throne', charter: 'The crown gives way'};
+let newsYear = -1;
+function yearNews(year) {
+  if (year === newsYear) return;
+  newsYear = year;
+  const items = D.notes.filter(n => n[0] === year && NEWS[n[1]]).slice(0, 2);
+  for (const n of items) {
+    const box = $('toasts'), el = document.createElement('div');
+    el.className = 'toast';
+    el.style.borderLeftColor = '#d9a520';
+    el.innerHTML = `<span class="k" style="font-size:13px">${year} · ${esc(NEWS[n[1]])}</span>${esc(n[2])}`;
+    box.prepend(el);
+    while (box.children.length > 3) box.lastChild.remove();
+    setTimeout(() => el.remove(), 6500);
+  }
+}
+
 // ---------------------------------------------------------------- interaction
 function select(sel) {
   st.sel = sel;
@@ -1112,6 +1318,8 @@ function bind() {
   panel.onclick = ev => {
     const f = ev.target.closest('[data-filter]');
     if (f) { st.filter = f.dataset.filter; renderPanel(); return; }
+    const hs = ev.target.closest('[data-house]');
+    if (hs) { select({k: 'house', id: +hs.dataset.house}); return; }
     const e = ev.target.closest('[data-ep]'), r = ev.target.closest('[data-realm]'), p = ev.target.closest('[data-prov]');
     if (e) select({k: 'ep', id: +e.dataset.ep});
     else if (r) select({k: 'realm', id: +r.dataset.realm});
@@ -1207,6 +1415,7 @@ function frame(now) {
     const before = st.t;
     st.t = Math.min(NT - 1e-3, st.t + dt * st.speed * TPY);
     checkReveals(before, st.t);
+    if (st.speed <= 5) yearNews(Y0 + yearIndex(st.t));
     if (st.t >= NT - 1e-3) { setPlaying(false); setTab('verdict'); }
   }
   const T = tickNow(), yi = yearIndex(st.t);
@@ -1218,6 +1427,29 @@ function frame(now) {
   drawMap();
   drawTimeline();
   requestAnimationFrame(frame);
+}
+
+// ---------------------------------------------------------------- prologue: the world before the clock starts
+function prologue() {
+  const M = D.meta, rows = [...realmRows[0].entries()].sort((a, b) => b[1].pop - a[1].pop);
+  const was = st.playing;
+  setPlaying(false);
+  const el = document.createElement('div');
+  el.id = 'prologue';
+  const faiths = M.religions.slice(0, 3).join(', the ');
+  el.innerHTML = `<div class="in"><p class="k" style="margin:0">Arcanum · seed ${M.seed}</p><h2>The year is ${M.start}.</h2>` +
+    `<p>${num(M.people0)} people live in ${M.provinces} provinces under ${rows.length} crowns. ` +
+    (M.start < 1600 ? `Four in five work the land. Few can read; nothing is printed. The lords hold most of the soil and all of the swords, and a king is as strong as the lords who will ride for him. ` : `Most still work the land, but the workshops are stirring. `) +
+    `Some are born able to bend the world by will alone. They keep the ${esc(faiths)}.</p>` +
+    rows.map(([id, r]) => `<div class="realm">${r.house >= 0 && HOUSE.has(r.house) ? shieldSVG(HOUSE.get(r.house).arms, 34) : `<span class="sw" style="width:28px;height:28px;border-radius:6px;background:${SLOT[realm(id).slot]}"></span>`}` +
+      `<div><div class="d">${esc(realm(id).name)}</div><div class="k">${esc(r.ruler || D.meta.govs[r.gov])}${HOUSE.has(r.house) ? ` · “${esc(HOUSE.get(r.house).motto)}”` : ` · ${esc(D.meta.govs[r.gov])}`} · ${num(r.pop)} people</div></div></div>`).join('') +
+    `<p>Nothing that follows was written in advance. People farm, marry, inherit, pray, invent, riot and fight; houses rise and die out; what it all amounted to is only named afterwards.</p>` +
+    `<button id="begin">Begin</button></div>`;
+  $('app').appendChild(el);
+  const go = () => { el.remove(); setPlaying(was || !REDUCE); };
+  el.querySelector('#begin').onclick = go;
+  el.querySelector('#begin').focus();
+  el.addEventListener('keydown', ev => { if (ev.key === 'Escape') go(); });
 }
 
 // ---------------------------------------------------------------- start
@@ -1240,6 +1472,7 @@ async function start(saved) {
   $('speed').value = String(st.speed);
   setPlaying(st.playing && !REDUCE);
   sizeMap(); sizeTimeline();
+  if (!saved || saved.t === undefined) prologue();
   for (const e of D.episodes) if (e.t1 + 1 <= st.t) shown.add(e.id);
   setTab(st.tab);
   requestAnimationFrame(frame);

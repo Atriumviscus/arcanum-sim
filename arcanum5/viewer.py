@@ -29,7 +29,7 @@ NOTE_KINDS = {"government", "war", "peace", "secession", "fall", "reform", "risi
               "default", "rush", "pandemic", "drought", "persecution", "party", "execution", "independent",
               "mage policy", "insurgency", "accession", "spell", "expulsion", "idea",
               "succession", "regency", "union", "charter", "feud", "marriage", "title", "extinct", "estates",
-              "schism", "plague"}
+              "schism", "plague", "ennobled"}
 
 
 def _group(label):
@@ -77,7 +77,9 @@ def build(S, R):
     rulers, govs = defaultdict(list), defaultdict(list)
     for c in S.log.changes:
         if c["kind"] == "ruler" and c.get("ruler", -1) is not None and c.get("ruler", -1) >= 0:
-            rulers[c["state"]].append([int(c["year"]), S.name(int(c["ruler"])), str(c.get("reason", ""))])
+            rulers[c["state"]].append([int(c["year"]), S.name(int(c["ruler"])), str(c.get("reason", "")),
+                                       int(c.get("house", -1)) if c.get("gov") in ("Monarchy", "Junta", "Warlord", "Mage-ruled") else -1,
+                                       int(c["ruler"]), int(bool(c.get("orderly", False)))])
         elif c["kind"] == "government" and c.get("old") != c.get("new"):
             govs[c["state"]].append([int(c["year"]), str(c["new"]), str(c.get("reason", ""))])
     realms = [dict(id=i, name=st.name, founded=int(st.founded), ended=int(st.ended), slot=int(slot.get(i, i % 8)),
@@ -92,7 +94,9 @@ def build(S, R):
             int(round(100 * float(row["legitimacy"]))), int(row.get("capital", -1)),
             S.name(int(row["ruler"])) if row["ruler"] is not None and row["ruler"] >= 0 else "",
             list(row.get("wars", [])), int(round(100 * float(row["control"]))), int(row.get("mage_policy", 0)),
-            int(bool(row.get("serfdom", False))), int(row.get("persecutes", -1)), _r(row.get("industry", 1.0), 2)])
+            int(bool(row.get("serfdom", False))), int(row.get("persecutes", -1)), _r(row.get("industry", 1.0), 2),
+            int(round(100 * float(row.get("authority", 0.5)))), str(row.get("law", "")), int(row.get("house", -1)),
+            int(row.get("regent", 0)), int(bool(row.get("lords", False)))])
     realm_years = [ry.get(y, []) for y in years]
 
     # ---- bands: rebel armies, parties, gangs (the ones that held land or fought for power)
@@ -121,6 +125,8 @@ def build(S, R):
             sig=_r(e["significance"], 2), x=_r(e["x"]), y=_r(e["y"]), text=describe(S, e),
             acts=dict(e["acts"]), bands=[int(b) for b in e.get("movements", [])],
             gov=list(o["gov_change"][:2]) if o.get("gov_change") else None,
+            cb=str(e.get("cb", "")), claimant=S.name(int(e["claimant"])) if e.get("claimant", -1) >= 0 else "",
+            basis=str(e.get("basis", "")), crown=bool(e.get("crown_won", False)),
             running=e.get("running", []), forecast=e.get("forecast", [])))
     keep = A["kind"] != AK["homicides"] if len(A) else np.zeros(0, bool)
     acts = [[int(a["tick"]), int(a["x"]), int(a["y"]), int(a["kind"]), int(a["n"]), int(a["deaths"]), int(ep_of[i])]
@@ -162,6 +168,7 @@ def build(S, R):
             frames[k] = [list(x) for x in v]
         else:
             frames[k] = [np.asarray(a).astype(int).tolist() for a in v]
+    houses, people, marriages = _houses(S, fr, years)
     T = R.get("typology") or {}
     fore = R.get("foresight") or {}
     top = max(R["episodes"], key=lambda e: e["significance"]) if R["episodes"] else None
@@ -181,6 +188,9 @@ def build(S, R):
         ("realms", realms),
         ("realmYears", realm_years),
         ("bands", bands),
+        ("houses", houses),
+        ("people", people),
+        ("marriages", marriages),
         ("frames", frames),
         ("series", series),
         ("eras", [dict(y0=int(e["start"]), y1=int(e["end"]), name=e["name"],
@@ -197,6 +207,71 @@ def build(S, R):
         ("scorecard", [dict(name=c["name"], finding=c["finding"], value=str(c["value"]), ok=bool(c["ok"]),
                             source=c["source"]) for c in R["scorecard"]]),
     ]
+
+
+def _houses(S, fr, years):
+    """The noble houses that ever held a county or a crown: their arms and mottos, what they held
+    and when, and the register of their kin (for family trees)."""
+    w = S.world
+    lord = np.array([np.asarray(a) for a in fr.get("lord", [])])
+    holds = defaultdict(list)                       # house -> [province, from, to]
+    if lord.size:
+        for p in range(lord.shape[1]):
+            col = lord[:, p]
+            s = 0
+            for i in range(1, len(col) + 1):
+                if i == len(col) or col[i] != col[s]:
+                    if col[s] >= 0:
+                        holds[int(col[s])].append([int(p), int(years[s]), int(years[i - 1])])
+                    s = i
+    crowns = defaultdict(list)                      # house -> [realm, from, to]
+    last = {}
+    y_end = int(years[-1])
+    for c in S.log.changes:
+        if c["kind"] != "ruler":
+            continue
+        si, y = int(c["state"]), int(c["year"])
+        h = int(c.get("house", -1)) if c.get("gov") in ("Monarchy", "Junta", "Warlord", "Mage-ruled") else -1
+        if si in last and last[si][0] != h:
+            if last[si][0] >= 0:
+                crowns[last[si][0]].append([si, last[si][1], y])
+            last[si] = (h, y)
+        elif si not in last:
+            last[si] = (h, y)
+    for si, (h, y) in last.items():
+        if h >= 0:
+            end = int(S.states[si].ended) if S.states[si].ended >= 0 else y_end
+            crowns[h].append([si, y, max(y, end)])
+    events = defaultdict(list)
+    for n in S.log.notes:
+        h = n.get("house")
+        if h is not None and h >= 0 and n["kind"] in ("title", "extinct", "rising", "feud", "marriage", "charter",
+                                                       "succession", "regency", "accession", "execution"):
+            events[int(h)].append([int(n["year"]), n["text"]])
+    by_hid = {h.hid: h for h in S.houses}
+    keep = sorted(set(holds) | set(crowns))
+    out = []
+    for hid in keep:
+        h = by_hid.get(hid)
+        if h is None:
+            continue
+        out.append(dict(id=int(hid), name=h.name, arms=[int(x) for x in getattr(h, "arms", [0, 0, 2, 0, 2])],
+                        motto=str(getattr(h, "motto", "")), founded=int(h.founded), ended=int(h.ended),
+                        extinct=int(h.extinct), origin=str(h.origin), mage=int(bool(h.mage)),
+                        holds=holds.get(hid, []), crowns=crowns.get(hid, []), events=events.get(hid, [])[:60]))
+    kept = {h["id"] for h in out}
+    people = []
+    for pid, rec in S.peer.items():
+        if rec["h"] not in kept:
+            continue
+        # [id, house, given name, regnal number, female, born, died, father, mother, spouses, cause, titles]
+        titles = [[str(t[0]), int(t[1]), int(t[2]), int(t[3])] for t in rec.get("t", [])][:8]
+        people.append([int(pid), int(rec["h"]), str(rec["g"]), int(rec.get("regnal", 0) or 0), int(bool(rec["f"])),
+                       int(rec["b"]), int(rec["d"]), int(rec["fa"]), int(rec["mo"]),
+                       [int(x) for x in rec.get("sp", [])][:4], str(rec.get("c", "") or ""), titles])
+    marriages = [[int(y), int(a), int(b), int(ha), int(hb)] for y, a, b, ha, hb in getattr(S, "marriages", [])
+                 if ha in kept or hb in kept]
+    return out, people, marriages
 
 
 def to_json(sections):
