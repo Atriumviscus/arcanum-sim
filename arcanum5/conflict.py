@@ -346,7 +346,11 @@ def take_state(S, b, si):
         nobility.add_claim(S, hp[0] if hp else old_ruler, "crown", si, 0.7, "heir of the deposed line")
     if b.goal == "revolution":
         gov = IDEOLOGY_GOVERNMENT.get(b.ideology, "Council")
-        change_government(S, si, gov, f"revolution led by {b.name}", leader_row=lead, ideology=b.ideology)
+        if b.ideology == "traditionalist":
+            old_form = getattr(st, "gov_start", "Monarchy")
+            gov = old_form if old_form in ("Monarchy", "Council", "Theocracy") else "Monarchy"
+        change_government(S, si, gov, f"{'restoration' if b.ideology == 'traditionalist' else 'revolution'} led by {b.name}",
+                          leader_row=lead, ideology=b.ideology)
         if gov == "Commune":
             st.party = b.id
     elif b.goal == "mage_coup":
@@ -412,7 +416,7 @@ def secessions(S):
         cap = max(held, key=lambda p: S.pop_prov[p])
         new = S.add_org(State, kind="state", name=names.place_name(S.P["seed"], ("realm", len(S.states) + 1000)),
                         gov=gov, capital=int(cap), religion=int(pp.religion[lead]), tax_rate=0.12,
-                        serfdom=False, schooling=GOVERNMENTS[gov]["schooling"], cash=b.cash,
+                        serfdom=False, schooling=GOVERNMENTS[gov]["schooling"] * S.P.get("schooling_scale", 1.0), cash=b.cash,
                         color=tuple(S.rng.uniform(0.2, 0.85, 3)),
                         lineage=f"broke away from {S.states[old].name}" if old >= 0 else "rose from the chaos")
         new.mage_policy = 2 if GOVERNMENTS[gov]["mage_policy"] == "expel" else 0
@@ -582,8 +586,8 @@ def redress(S):
         eb, _ = strength(S, fs, None)
         r = pp.one(st.leader)
         stubborn = (float(pp.amb[r]) - float(pp.A[r])) if r >= 0 else 0.0
-        pressed = eb > 0.5 * es or bool(st.wars) or len(b.held) >= 2 or st.regent >= 0
-        if pressed and rng.random() < 0.45 - 0.1 * stubborn:
+        pressed = eb > 0.7 * es or (bool(st.wars) and eb > 0.3 * es) or len(b.held) >= 2 or st.regent >= 0
+        if pressed and rng.random() < 0.3 - 0.1 * stubborn:
             concede(S, b, si)
 
 
@@ -639,6 +643,24 @@ def coups(S):
             if st.gov == "Junta":
                 choose_ruler(S, si, f"coup by General {S.name(gpid)}", forced=g)
                 st.house = int(pp.house[g])
+            elif st.gov == "Monarchy":
+                # in a kingdom the man with the army does not abolish the crown: he puts it on
+                # (Henry Bolingbroke in 1399, Richard of Gloucester in 1483). The line he set aside
+                # keeps its claim, and its friends
+                old = st.leader
+                heirs_ = nobility.heirs(S, old) if old >= 0 else []
+                hp, _ = nobility.eligible(S, heirs_[:3])
+                loser = hp[0] if hp else old
+                st.past_houses = getattr(st, "past_houses", set()) | ({st.house} if st.house >= 0 else set())
+                choose_ruler(S, si, "usurped the throne", forced=g)
+                if loser >= 0 and loser != st.leader:
+                    nobility.add_claim(S, loser, "crown", si, 0.75, "heir of the line the usurper set aside")
+                st.legitimacy = min(st.legitimacy, 0.0)
+                for h in S.houses:
+                    if h.alive and h.realm == si and h.rank >= 3 and h.hid != st.house:
+                        h.grudge += 0.1
+                S.log.note("succession", f"{S.name(gpid)} seizes the crown of {st.name} with the army at his back.",
+                           state=si, pid=gpid, house=int(pp.house[g]))
             else:
                 change_government(S, si, "Junta", f"coup by General {S.name(gpid)}", leader_row=g)
             S.log.change(si, "coup", general=gpid)
@@ -849,6 +871,14 @@ def wars(S):
             rich = sum(w.dep_init[d] / 300 for d in np.flatnonzero(np.isin(w.dep_prov, border) & w.dep_known))
             lawless = 0.3 * (st.gov in ("Warlord", "Junta"))
             motive = 0.4 * amb + 0.25 * min(rich, 2) + lawless - 0.3 * agree - 0.15 - 0.35 * house_tie(S, si, e)
+            if st.gov in ("Monarchy", "Theocracy", "Mage-ruled") and motive > 0.55 and border:
+                # a king who wants a province sets his lawyers to find him a right to it first
+                # (Louis XIV's chambers of reunion; Frederick's claim to Silesia)
+                if rng.random() < 0.25 and not any(c["pid"] == st.leader and c["kind"] == "county"
+                                                   and S.prov_owner[c["target"]] == e for c in S.claims):
+                    nobility.add_claim(S, st.leader, "county", int(rng.choice(border)), 0.4,
+                                       "a right his lawyers found in the archives")
+                motive -= 0.3
             options.append((motive, e, dict(kind="conquest", provs=[]), 1.7))
         if not options:
             continue

@@ -10,9 +10,9 @@ import time
 
 import numpy as np
 
-from . import (analysis, conflict, demography, economy, elites, init, labor, magic, nobility, politics, social,
+from . import (analysis, conflict, demography, economy, elites, faith, init, labor, magic, nobility, politics, social,
                tech, unrest)
-from .config import GOVERNMENTS, GOODS, OCC, PARAMS
+from .config import ERA_PRESETS, GOVERNMENTS, GOODS, OCC, PARAMS, era_of
 from .eventlog import EventLog
 from .people import People
 from .stats import Stats
@@ -22,7 +22,10 @@ from .world import World, box_sum
 class Sim:
     def __init__(self, **overrides):
         self.P = P = dict(PARAMS)
+        era = era_of(overrides.get("start_year", P["start_year"]))
+        P.update(ERA_PRESETS[era])
         P.update(overrides)
+        P["era"] = era
         self.rng = np.random.default_rng(P["seed"])
         self.TPY = P["ticks_per_year"]
         self.tick = 0
@@ -140,6 +143,16 @@ class Sim:
             self.settle(P["settle_years"])
         self.started = time.time()
 
+    # sums of money written into the rules were chosen for a world where the cost of living stood
+    # near 2.4; they move with it (a workshop costs more crowns when a crown buys less)
+    @property
+    def coin(self):
+        return max(float(self.cpi), 0.2) / 2.4
+
+    @property
+    def capj(self):
+        return self.P["capital_per_job"] * self.coin
+
     # ------------------------------------------------------------------ before history
     def settle(self, years):
         """Let the economy find its level before the first year: for a few decades markets clear,
@@ -167,6 +180,19 @@ class Sim:
             markets.entrepreneurs(self)
             markets.fields(self)
             w.wood += 0.025 * (w.forest_cap - w.wood)
+            # nobody starves while the world settles, so nothing stops the villages emptying into
+            # the towns: send people back to the land until the harvest feeds everyone with a margin
+            need = float((np.where(self.age >= 16, 1.0, 0.6) * pp.alive).sum())
+            got = float(self.harvest_food.sum())
+            self.harvest_food[:] = 0
+            if 0 < got < 1.12 * need:
+                far = int((pp.alive & (pp.occ == OCC["farmer"])).sum())
+                pool = np.flatnonzero(pp.alive & (self.age >= 16) & (self.age < 60) & (pp.employer < 0) & ~pp.noble
+                                      & np.isin(pp.occ, [OCC["idle"], OCC["servant"], OCC["craftsman"]]))
+                k = min(len(pool), int(far * ((1.12 * need / got) ** (1 / P["farm_exponent"]) - 1) * 0.5) + 1)
+                if k > 0:
+                    back = self.rng.choice(pool, k, replace=False)
+                    pp.occ[back] = OCC["farmer"]
             elites.yearly(self)
             nobility.houses_update(self)
             economy.churches_yearly(self)
@@ -281,6 +307,7 @@ class Sim:
         magic.yearly(self)
         elites.yearly(self)
         economy.churches_yearly(self)
+        faith.yearly(self)
         nobility.yearly(self)
         politics.yearly(self)
         conflict.yearly(self)

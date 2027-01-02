@@ -20,7 +20,8 @@ BLUE_RAMP = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "
 OCC_NAME = {v: k for k, v in OCC.items()}
 
 LABEL_GROUPS = [
-    ("Revolutions, coups", {"revolution", "failed revolution", "coup", "mage coup"}),
+    ("Revolutions, coups", {"revolution", "failed revolution", "restoration", "failed restoration", "coup",
+                            "mage coup"}),
     ("Rebellions", {"rebellion", "civil war", "peasant revolt", "secessionist revolt", "war of independence",
                     "dynastic war", "barons' revolt"}),
     ("Riots, strikes", {"riot", "riots", "bread riot", "bread riots", "strike", "strike wave", "protest",
@@ -385,8 +386,8 @@ def chronicle(S, R, path):
 # which notes the chronicle keeps, and which come first in a crowded year
 NOTE_ORDER = {k: i for i, k in enumerate([
     "government", "fall", "union", "independent", "secession", "collapse", "war", "peace", "succession",
-    "accession", "regency", "rising", "charter", "schism", "plague", "reform", "feud", "execution", "default",
-    "persecution", "pandemic", "drought", "marriage", "title", "extinct", "party", "estates", "rush", "idea",
+    "schism", "accession", "regency", "rising", "charter", "plague", "reform", "feud", "execution", "default",
+    "persecution", "pandemic", "drought", "marriage", "title", "extinct", "ennobled", "party", "estates", "rush", "idea",
     "mage policy", "insurgency", "warlord", "expulsion"])}
 
 _ERA_WORDS = [("growth", "population growth"), ("wage", "prosperity"), ("violence", "political violence"),

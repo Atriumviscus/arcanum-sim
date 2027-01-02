@@ -88,14 +88,14 @@ def firms_yearly(S):
                 credit_income(S, np.array([o]), np.array([div]))
             elif f.owner_state >= 0 and S.states[f.owner_state].alive:
                 S.states[f.owner_state].cash += div
-        capital = f.capacity * P["capital_per_job"]
+        capital = f.capacity * S.capj
         optimism = 1.0
         if o >= 0:
             optimism = 1 + 0.25 * pp.X[o] - 0.15 * pp.E[o]
         depleted = f.deposit >= 0 and w.dep_amount[f.deposit] < 0.03 * w.dep_init[f.deposit]
         if profit > 0.06 * capital / max(optimism, 0.3) and f.vacancies == 0 and not depleted:
             add = max(1, int(f.capacity * 0.2))
-            cost = add * P["capital_per_job"]
+            cost = add * S.capj
             if f.cash > cost:
                 f.cash -= cost
                 f.capacity += add
@@ -134,7 +134,7 @@ def inherit_firm(S, f):
     buyers = np.flatnonzero(pp.alive & (pp.prov == f.prov) & (pp.wealth > 20) & (S.age >= 20))
     if len(buyers):
         b = buyers[np.argmax(pp.wealth[buyers])]
-        price = min(pp.wealth[b] * 0.3, f.capacity * S.P["capital_per_job"] * 0.5)
+        price = min(pp.wealth[b] * 0.3, f.capacity * S.capj * 0.5)
         pp.wealth[b] -= price
         f.cash += price              # the purchase price recapitalizes the works
         f.owner = int(pp.pid[b])
@@ -167,7 +167,7 @@ def realized_returns(S):
     for f in S.firms:
         if not f.alive or not f.profit_hist:
             continue
-        r = f.profit_hist[-1] / max(f.capacity, 1) / S.P["capital_per_job"]
+        r = f.profit_hist[-1] / max(f.capacity, 1) / S.capj
         tot_p[f.sector][f.prov] += r
         cnt_p[f.sector][f.prov] += 1
         o = S.prov_owner[f.prov]
@@ -191,7 +191,7 @@ def margin_estimate(S, p, sector, d=-1):
         rev = out * (P["gold_value"] if sector == "gold" else price[SECTOR_GOOD[sector]])
         inputs = 0.0
     wage = 1.4 * S.cpi
-    theory = (rev - inputs - wage) / P["capital_per_job"]
+    theory = (rev - inputs - wage) / S.capj
     real = getattr(S, "_realized", None)
     if real is None:
         return theory
@@ -209,7 +209,7 @@ def margin_estimate(S, p, sector, d=-1):
 def entrepreneurs(S):
     """People with money and a nose for profit start firms where last year's prices look good."""
     pp, P, rng, w = S.pp, S.P, S.rng, S.world
-    cand = np.flatnonzero(pp.alive & (S.age >= 25) & (S.age <= 62) & (pp.wealth >= P["entrepreneur_wealth"])
+    cand = np.flatnonzero(pp.alive & (S.age >= 25) & (S.age <= 62) & (pp.wealth >= P["entrepreneur_wealth"] * S.coin)
                           & ((pp.skill[:, SK["commerce"]] >= 0.7) | (pp.skill[:, SK["craft"]] >= 1.0)
                              | np.isin(pp.occ, [OCC["technologist"], OCC["owner"], OCC["merchant"], OCC["landlord"]])))
     if len(cand) == 0:
@@ -256,8 +256,8 @@ def entrepreneurs(S):
         if sec == "workshop@":
             sec, p, d = "workshop", d, -1
         invest = 0.4 * pp.wealth[i]
-        cap = int(np.clip(invest / P["capital_per_job"], 3, 40))
-        cost = cap * P["capital_per_job"]
+        cap = int(np.clip(invest / S.capj, 3, 40))
+        cost = cap * S.capj
         pp.wealth[i] -= cost
         cell = int(w.prov_capital[p]) if d < 0 else int(w.dep_cell[d])
         if d >= 0:
@@ -265,7 +265,7 @@ def entrepreneurs(S):
         invest_spend(S, p, cost * 0.75)
         nm = f"{S.name(int(pp.pid[i])).split()[-1]} {'works' if sec == 'workshop' else sec + ' mine'}"
         f = S.add_org(Firm, kind="firm", name=nm, owner=int(pp.pid[i]), sector=sec, prov=p, cell=cell,
-                      deposit=d, capacity=cap, wage=1.4, cash=cost * 0.25)
+                      deposit=d, capacity=cap, wage=0.75 * S.cpi, cash=cost * 0.25)
         if d >= 0:
             w.dep_mine[d] = f.id
         if pp.occ[i] in (OCC["merchant"], OCC["craftsman"], OCC["technologist"], OCC["farmer"], OCC["idle"]):
@@ -274,17 +274,18 @@ def entrepreneurs(S):
         S.firm_foundings += 1
     # communes found state works where goods are dear
     for si, st in enumerate(S.states):
-        if not st.alive or GOVERNMENTS[st.gov]["factories"] != "state" or st.cash < 60:
+        if not st.alive or GOVERNMENTS[st.gov]["factories"] != "state" or st.cash < 60 * S.coin:
             continue
         provs = np.flatnonzero(S.prov_owner == si)
         if len(provs) == 0:
             continue
         p = int(provs[np.argmax(S.price_last[provs, GOOD])])
         cap = 15
-        st.cash -= cap * P["capital_per_job"]
-        invest_spend(S, p, cap * P["capital_per_job"] - 20.0)
+        st.cash -= cap * S.capj
+        invest_spend(S, p, cap * S.capj - 20.0 * S.coin)
         f = S.add_org(Firm, kind="firm", name=f"{w.prov_names[p]} people's works", owner=-1, owner_state=si,
-                      sector="workshop", prov=p, cell=int(w.prov_capital[p]), capacity=cap, wage=1.5, cash=20.0)
+                      sector="workshop", prov=p, cell=int(w.prov_capital[p]), capacity=cap, wage=0.8 * S.cpi,
+                      cash=20.0 * S.coin)
         S.firm_foundings += 1
 
 
@@ -375,17 +376,56 @@ def nature(S):
     risk *= 1 - S.immunity / 20
     S.immunity = np.maximum(0, S.immunity - 1)
     S.epidemic = np.ones(n)
-    out = np.flatnonzero(rng.random(n) < risk / S.lever_arr("health")[S.prov_owner] ** 0.5)
-    if rng.random() < 0.004:
-        out = np.unique(np.concatenate([out, np.flatnonzero(rng.random(n) < 0.6)]))
-        S.log.pandemic(out)
-    for p in out:
-        S.epidemic[p] = rng.uniform(1.5, 2.6)
-        S.immunity[p] = 15
-        for q in w.prov_adj[p]:
-            if rng.random() < 0.4 and S.immunity[q] == 0:
-                S.epidemic[q] = max(S.epidemic[q], rng.uniform(1.3, 2.0))
-                S.immunity[q] = 12
+    hl = S.lever_arr("health")[S.prov_owner]
+    if P.get("plague"):
+        # the plague came back every ten or twenty years for three centuries after 1348, along the
+        # trade routes, and killed a tenth or a third of a town each time. Quarantine, cordons and
+        # cleaner towns (the health lever) ended it, place by place
+        # the ordinary fevers and fluxes of crowded places, as ever
+        out = np.flatnonzero(rng.random(n) < risk / hl ** 0.5)
+        for p in out:
+            S.epidemic[p] = rng.uniform(1.4, 2.2)
+            S.immunity[p] = max(S.immunity[p], 8)
+        # and the plague: it arrives in a port or a market town and travels the roads from there,
+        # sparing the places it visited last time
+        great = rng.random() < 0.008
+        if great or rng.random() < 0.09:
+            wt = (pop + 1) * (1 + trade / (trade.mean() + 1e-9)) * (pop > 0)
+            if wt.sum() > 0:
+                src = int(rng.choice(n, p=wt / wt.sum()))
+                catch = 0.8 if great else 0.42
+                hops = 7 if great else 3
+                struck, edge = {src}, [src]
+                for _ in range(hops):
+                    nxt = []
+                    for p in edge:
+                        for q in w.prov_adj[p]:
+                            if q in struck or pop[q] <= 0:
+                                continue
+                            if rng.random() < catch * (1 - min(S.immunity[q], 12) / 14) / hl[q] ** 2:
+                                struck.add(int(q))
+                                nxt.append(int(q))
+                    edge = nxt
+                for p in struck:
+                    S.epidemic[p] = max(S.epidemic[p], 1 + rng.uniform(1.5, 3.5) / hl[p] ** 3)
+                    S.immunity[p] = 12
+                bad = [p for p in struck if S.epidemic[p] >= 2.2]
+                if len(bad) >= max(5, n // 12):
+                    S.log.note("plague", f"Plague comes to {w.prov_names[src]} and spreads to {len(bad) - 1} "
+                               f"other provinces.", provinces=bad, prov=src)
+                    S.log.count("pandemic")
+    else:
+        out = np.flatnonzero(rng.random(n) < risk / hl ** 0.5)
+        if rng.random() < 0.004:
+            out = np.unique(np.concatenate([out, np.flatnonzero(rng.random(n) < 0.6)]))
+            S.log.pandemic(out)
+        for p in out:
+            S.epidemic[p] = rng.uniform(1.5, 2.6)
+            S.immunity[p] = 15
+            for q in w.prov_adj[p]:
+                if rng.random() < 0.4 and S.immunity[q] == 0:
+                    S.epidemic[q] = max(S.epidemic[q], rng.uniform(1.3, 2.0))
+                    S.immunity[q] = 12
     if len(out):
         S.log.count("epidemic", len(out))
 

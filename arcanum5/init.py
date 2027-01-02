@@ -77,10 +77,20 @@ def assign_religions(S, prov):
 def make_states(S):
     P, w, rng = S.P, S.world, S.rng
     K = P["realms"]
-    seeds = farthest_points(w.T, K, rng)
+    # capitals are peopled places, far from each other (no crown rules an empty moor)
+    pop = np.bincount(S.pp.prov, minlength=w.n_prov).astype(float)
+    ok = np.flatnonzero(pop >= max(np.sort(pop)[-max(K * 3, 1):].min(), 0.8 * pop.mean()))
+    first = int(ok[np.argmax(pop[ok])])
+    seeds = [first]
+    d = w.T[first].copy()
+    while len(seeds) < K:
+        nxt = int(ok[np.argmax(d[ok] * np.sqrt(pop[ok] / pop[ok].max()))])
+        if nxt in seeds:
+            break
+        seeds.append(nxt)
+        d = np.minimum(d, w.T[nxt])
     owner = np.argmin(w.T[seeds], axis=0)
-    govs = ["Monarchy", "Mage-ruled", "Council", "Monarchy", "Theocracy", "Monarchy", "Monarchy",
-            "Council", "Monarchy", "Monarchy", "Mage-ruled", "Monarchy"][:K]
+    govs = list(P["govs_start"])[:K]
     rng.shuffle(govs)
     pp = S.pp
     for k, (seed, gov) in enumerate(zip(seeds, govs)):
@@ -89,7 +99,8 @@ def make_states(S):
         rel = int(np.bincount(cap_people, minlength=P["religions"]).argmax()) if len(cap_people) else 0
         st = S.add_org(State, kind="state", name=names.place_name(P["seed"], ("realm", k)), gov=gov,
                        capital=int(seed), religion=rel, tax_rate=P["tax_rate"], serfdom=g["serfdom"],
-                       schooling=g["schooling"], mage_policy=2 if g["mage_policy"] == "expel" else 0,
+                       schooling=g["schooling"] * P["schooling_scale"],
+                       mage_policy=2 if g["mage_policy"] == "expel" else 0,
                        color=PALETTE[k % len(PALETTE)], lineage="ancient realm", cash=40.0)
         st.levers = {}
     S.prov_owner = owner.astype(np.int64)
@@ -115,9 +126,8 @@ def occupations(S):
     occ[bm] = OCC["battlemage"]
     occ[minor & ~bm] = OCC["healer"]
     rest = np.flatnonzero(adult & (occ == OCC["child"]))
-    cats = ["farmer", "craftsman", "merchant", "landlord", "clergy", "scholar", "technologist", "bandit", "idle",
-            "servant"]
-    probs = np.array([0.72, 0.09, 0.024, 0.007, 0.013, 0.003, 0.002, 0.005, 0.03, 0.06])
+    cats = list(P["occ_start"])
+    probs = np.array([P["occ_start"][c] for c in cats], float)
     draw = rng.choice(len(cats), len(rest), p=probs / probs.sum())
     occ[rest] = np.array([OCC[c] for c in cats])[draw]
     # the clergy are drawn from the pious
@@ -166,9 +176,9 @@ def occupations(S):
         nm = names_of[int(code)]
         if nm == "child":
             continue
-        b = edu_base.get(nm, 0.5)
+        b = edu_base.get(nm, 0.5) * P["edu_scale"]
         edu[m] = rng.poisson(b, m.sum()) if b < 3 else np.clip(rng.normal(b, 2.5, m.sum()), 0, 18)
-        wb = wealth_base.get(nm, 0.5)
+        wb = wealth_base.get(nm, 0.5) * P["wealth_scale"]
         if nm in ("landlord", "merchant", "mage"):
             wealth[m] = wb * (rng.pareto(1.6, m.sum()) + 0.5)
         else:
@@ -307,7 +317,7 @@ def first_firms(S):
         pp.employer[h] = f.id
         pp.x[h], pp.y[h] = divmod(f.cell, w.H)
 
-    for p in order[: int(len(order) * 0.45)]:
+    for p in order[: int(len(order) * P["first_workshops"])]:
         st = S.prov_owner[p]
         if GOVERNMENTS[S.states[st].gov]["factories"] == "banned":
             continue
@@ -319,7 +329,7 @@ def first_firms(S):
         hire(f, int(cap * 0.7))
     for d in np.flatnonzero(w.dep_known):
         kind = ["iron", "coal", "gold"][w.dep_kind[d]]
-        if rng.random() > 0.6:
+        if rng.random() > P["first_mines"]:
             continue
         p = int(w.dep_prov[d])
         o = owner_in(p)

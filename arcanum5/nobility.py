@@ -180,7 +180,7 @@ def setup(S):
         k = int(np.clip(round(pop[p] / P["manor_size"]), 1, 5))
         sh = rng.dirichlet(np.full(k, 3.0)) * (1 - free)
         capital = st is not None and st.capital == p
-        rel = st.religion if st else int(np.bincount(pp.religion[pp.prov == p], minlength=P["religions"]).argmax())
+        rel = st.religion if st else int(np.bincount(pp.religion[pp.prov == p], minlength=len(S.religion_names)).argmax())
         c1 = mix["church"] / (1 - mix["free"])
         c2 = c1 + mix["crown"] / (1 - mix["free"])
         for j in range(k):
@@ -1034,14 +1034,18 @@ def court(S):
         st.force_share = share
         amb = float(pp.amb[r]) if r >= 0 else 0.0
         old = st.authority
+        # where the balance of force says the crown's writ should run: a king with the guns and the
+        # money can make his lords obey; one who must borrow their swords cannot
+        reach = float(np.clip(1.15 * share + 0.05, 0.08, 0.95))
+        st.auth_reach = reach
         if regency or r < 0:
             st.authority -= 0.015
-        elif amb > 0.1 and share > 0.45 + 0.35 * st.authority and rng.random() < 0.3:
-            st.authority += 0.03
+        elif reach > st.authority + 0.04 and amb > -0.4 and rng.random() < 0.14 + 0.08 * float(np.clip(amb, -1, 1)):
+            st.authority += 0.025           # a statute, a royal court, a tax the lords must pay: they resent each one
             for h in mine:
                 if h.rank >= 3 and h.hid != st.house:
-                    h.grudge += 0.1
-        elif share < 0.3 and st.authority > 0.2 and rng.random() < 0.25:
+                    h.grudge += 0.08
+        elif reach < st.authority - 0.06 and rng.random() < 0.2:
             st.authority -= 0.02
         st.authority = float(np.clip(st.authority, 0.05, 0.95))
         reached = st.__dict__.setdefault("auth_marks", {m for m in (0.4, 0.7) if old >= m})
@@ -1159,6 +1163,50 @@ def grants(S):
                 h.loyalty = max(h.loyalty, 0.8)
                 S.log.note("title", f"{st.ruler_title} {S.name(st.leader)} grants {w.prov_names[p]} to "
                            f"{S.name(int(pp.pid[x]))} ({why}).", state=si, prov=p, house=h.hid)
+        # The crown cannot farm every escheat itself. What it holds beyond its demesne goes, within a
+        # few years, to the count of the place, to a servant who has earned it, or to whoever will
+        # pay: which is how the nobility is renewed as the old lines fail (McFarlane's point: the
+        # peerage survived only by recruitment).
+        mix = S.P["land_mix"].get(st.gov, {})
+        mine_m = np.flatnonzero((S.manor_kind == CROWN) & (S.prov_owner[S.manor_prov] == si))
+        all_m = np.flatnonzero((S.manor_kind != FREE) & (S.prov_owner[S.manor_prov] == si))
+        want = (mix.get("crown", 0.1) / max(1 - mix.get("free", 0.15), 0.1) + 0.06 + 0.2 * st.authority) * len(all_m)
+        for _ in range(int(min(max(len(mine_m) - np.ceil(want), 0), 2))):
+            outside = mine_m[S.manor_prov[mine_m] != st.capital]
+            if len(outside) == 0 or rng.random() > 0.5:
+                break
+            m = int(rng.choice(outside))
+            p = int(S.manor_prov[m])
+            x, why = -1, ""
+            cr = pp.one(int(S.title_holder[p])) if S.title_holder[p] >= 0 else -1
+            hc = house_of_row(S, cr) if cr >= 0 else None
+            servants = [pp.one(pid) for pid in st.council + st.generals]
+            servants = [int(v) for v in servants if v >= 0 and pp.rank[v] < 3 and pp.attune[v] < S.P["mage_z"]
+                        and not pp.female[v]]
+            if hc is not None and hc.loyalty > 0.55 and rng.random() < 0.4:
+                x, why = int(cr), "grant"
+            elif servants and rng.random() < 0.55:
+                x, why = int(rng.choice(servants)), "service"
+            else:
+                buyers = np.flatnonzero(pp.alive & (S.prov_owner[pp.prov] == si) & (S.age >= 25) & (S.age < 65)
+                                        & (pp.wealth > 12 * S.cpi) & (pp.pid != st.leader) & (pp.rank < 3)
+                                        & ~np.isin(pp.occ, [OCC["mage"], OCC["apprentice"]]))
+                if len(buyers):
+                    x, why = int(buyers[np.argmax(pp.wealth[buyers])]), "purchase"
+                    price = 0.4 * float(pp.wealth[x])
+                    pp.wealth[x] -= price
+                    st.cash += price
+            if x < 0:
+                continue
+            new = house_of_row(S, x) is None
+            h = give_manor(S, m, x, why)
+            mine_m = mine_m[mine_m != m]
+            if new:
+                how = {"service": f"is given a manor in {w.prov_names[p]} for his service to the crown of {st.name}",
+                       "purchase": f"buys a manor in {w.prov_names[p]} from the crown of {st.name}"}.get(
+                           why, f"is granted a manor in {w.prov_names[p]}")
+                S.log.note("ennobled", f"{S.name(int(pp.pid[x]))} {how}: {h.name} enters the gentry.", state=si,
+                           house=h.hid)
         # selling crown land when the treasury is empty
         rev = max(getattr(st, "revenue_last", 1.0), 1.0)
         if st.cash < 0.1 * rev and rng.random() < 0.3:
@@ -1927,6 +1975,20 @@ def rise(S, si, h, league):
     S.refresh_state_arrays()
     n = int((pp.party == b.id).sum())
     b.peak = n
+    if n < 6:                               # he calls, and too few come: the thing is dropped before it starts
+        m = np.flatnonzero(pp.party == b.id)
+        pp.party[m] = -1
+        pp.active[m] = 0
+        for o in league:
+            o.revolt = -1
+            stand_down(S, o)
+            o.grudge = max(0.0, o.grudge - 0.1)
+        b.alive = False
+        b.ended = S.year
+        b.outcome = "stillborn"
+        b.goal = "loot"
+        S.refresh_state_arrays()
+        return
     S.log.act("uprising", int(h.seat), n=n, org=b.id, actor=h.leader)
     others = f" with {len(league) - 1} other house{'s' if len(league) != 2 else ''}" if len(league) > 1 else ""
     cause = f"for {S.name(pret)}'s claim to the crown" if goal == "seize" else f"for {claim}"
@@ -1950,6 +2012,7 @@ def end_revolt(S, b, how):
             attaint(S, h, si)
             h.loyalty = 0.35
             h.grudge = 0.3
+            st.authority = float(min(0.95, st.authority + 0.03))      # nothing teaches obedience like a broken rising
         elif how == "charter":
             h.loyalty = 0.5
             h.grudge = 0.0

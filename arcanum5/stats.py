@@ -246,7 +246,7 @@ class Stats:
         fr["lit"].append(share(adult & (pp.edu >= 3)))
         mg = alive & np.isin(pp.occ, [OCC["mage"], OCC["battlemage"], OCC["healer"]])
         fr["mages"].append(np.bincount(pp.prov[mg], minlength=n).astype(np.int32))
-        rc = np.zeros((n, S.P["religions"]))
+        rc = np.zeros((n, len(S.religion_names)))
         np.add.at(rc, (pp.prov[alive], pp.religion[alive].astype(int)), 1)
         fr["rel"].append(np.where(rc.sum(1) > 0, rc.argmax(1), -1).astype(np.int32))
         fr["liv"].append(i16(100 * np.bincount(pp.prov[adult], pp.living[adult], minlength=n) / np.maximum(nad, 1)))

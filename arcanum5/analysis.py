@@ -35,7 +35,7 @@ from .eventlog import ACT_KINDS, AK
 CROWD = {"protest", "riot", "strike", "repression", "pogrom", "lynching", "massacre", "mutiny", "mage_attack"}
 ARMED = {"uprising", "seizure", "coup", "battle", "siege"}
 BANDIT = {"raid", "skirmish"}
-POLITICAL_GOALS = {"seize", "revolution", "secede", "mage_coup", "warlord"}
+POLITICAL_GOALS = {"seize", "revolution", "secede", "mage_coup", "warlord", "redress", "privileges"}
 OCC_NAME = {v: k for k, v in OCC.items()}
 
 
@@ -372,8 +372,13 @@ def classify(S, e):
         goals = (goals - {"mage_coup"}) | {"seize"}           # a long mage war is a civil war, not a coup
     gov = o["gov_change"]
     if "revolution" in goals or (gov and o["seized_by"] and o["seized_by"][1] == "revolution"):
-        if gov and (o["seized_by"] or "revolution" in (gov[2] or "")):
+        trad = set(e["ideologies"]) == {"traditionalist"}
+        if gov and (o["seized_by"] or "revolution" in (gov[2] or "") or "restoration" in (gov[2] or "")):
+            if trad:
+                return "restoration", "the old order was brought back by those who had never accepted the new"
             return "revolution", "the system itself was overthrown" + (", led by elites" if e["elite_led"] else "")
+        if trad:
+            return "failed restoration", "a rising to bring back the old order, defeated"
         return "failed revolution", "a movement to overthrow the system, defeated"
     mv_ = [S.orgs[m] for m in e["movements"]]
     noble = [b for b in mv_ if getattr(b, "noble", False)]
@@ -558,6 +563,10 @@ def name_episode(S, e):
             return f"{a}'s War in Aid of {_sname(S, e['ally_of']) if e.get('ally_of', -1) >= 0 else 'its Kin'} ({_years(y0, y1)})"
         return f"the {'Great ' if lab == 'great war' else ''}War of {a} and {b} ({_years(y0, y1)})"
     mv = [S.orgs[m] for m in e["movements"]]
+    if lab == "restoration":
+        return f"the Restoration of {y0} in {realm}"
+    if lab == "failed restoration":
+        return f"the Loyalist Rising of {y0} in {realm}"
     if lab in ("revolution", "failed revolution"):
         ideo = e["ideologies"][0].capitalize() + " " if e["ideologies"] else ""
         return f"the {ideo}{'Revolution' if lab == 'revolution' else 'Rising'} of {y0} in {realm}"
@@ -1098,14 +1107,21 @@ def scorecard(S, episodes, econ):
              f"largest war {dd[-1]:,} dead, {ratio:.0f}× the median", ratio >= 5, "Richardson 1948; Clauset 2018")
     # 15 noble houses die out in the male line
     y0, y1 = int(years[0]), int(years[-1])
-    old = [h for h in S.houses if getattr(h, "founded", y0) <= y0 and getattr(h, "counties_ever", 0) + (h.rank >= 2) > 0]
-    if len(old) >= 12:
-        gone = [h for h in old if (not h.alive) or h.extinct >= 0]
-        per_gen = 1 - (1 - len(gone) / len(old)) ** (25 / max(T, 1))
+    titled = [h for h in S.houses if getattr(h, "counties_ever", 0) > 0]
+    if len(titled) >= 12:
+        at_risk = fails = 0
+        for h in titled:
+            end = h.extinct if h.extinct >= 0 else (h.ended if h.ended >= 0 else y1)
+            at_risk += max(1, end - max(int(h.founded), y0))
+            fails += int(h.extinct >= 0 or h.ended >= 0)
+        per_gen = 1 - np.exp(-25 * fails / max(at_risk, 1))
+        first = [h for h in titled if h.founded <= y0]
+        left = sum(1 for h in first if h.alive and h.extinct < 0)
         card("Noble lines fail", "about a quarter of noble families died out in the male line every generation; "
              "the peerage was kept up only by new creations",
-             f"{len(gone)} of the {len(old)} founding houses gone or without a male heir after {T} years "
-             f"({100 * per_gen:.0f}% per generation)", 0.1 <= per_gen <= 0.4, "McFarlane 1973")
+             f"{100 * per_gen:.0f}% of titled houses failed in the male line per generation; {left} of the "
+             f"{len(first)} founding houses still have a man of the name after {T} years",
+             0.1 <= per_gen <= 0.4, "McFarlane 1973")
     # 16 how kings die
     ended = [r for r in getattr(S, "reign_ends", []) if r.get("life", True)]
     if len(ended) >= 15:

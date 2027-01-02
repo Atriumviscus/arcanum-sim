@@ -142,9 +142,9 @@ def expected_income(S):
     bandits = adult & (pp.occ == OCC["bandit"])
     bcnt = np.bincount(pp.prov[bandits], minlength=n_prov)
     loot = S.bandit_income_prov / np.maximum(bcnt, 1)
-    guess = 0.6 * table[:, OP["farmer"]] * (1 - S.control) + 0.2
+    guess = 0.6 * table[:, OP["farmer"]] * (1 - S.control) + 0.2 * S.coin
     table[:, OP["bandit"]] = np.where(bcnt >= 2, loot, guess)
-    table[:, OP["idle"]] = 0.05
+    table[:, OP["idle"]] = 0.05 * S.coin
     return table
 
 
@@ -199,19 +199,20 @@ def choose(S):
     for opt in ["craftsman", "merchant", "firm", "official", "scholar", "technologist"]:
         elig[serf, OP[opt]] = False
     disp = (-pp.H[ch] - pp.A[ch] - pp.C[ch]) / 3
-    U[:, OP["clergy"]] += 1.0 * (pp.piety[ch] - 0.5)
-    U[:, OP["soldier"]] += 0.3 * sk[:, SK["martial"]] - 0.2 * pp.A[ch]
-    U[:, OP["bandit"]] += 1.2 * disp - 1.6 - 1.5 * S.control[p] + 0.3 * np.minimum(pp.griev[ch], 2)
-    U[:, OP["scholar"]] += 0.3 * pp.O[ch]
-    U[:, OP["technologist"]] += 0.4 * pp.O[ch]
-    U[:, OP["farmer"]] += 0.25 * sk[:, SK["farm"]] - 0.1 * pp.O[ch]
-    U[:, OP["merchant"]] += 0.2 * pp.X[ch]
+    u = S.coin                      # tastes are weighed in the money of the day
+    U[:, OP["clergy"]] += u * 1.0 * (pp.piety[ch] - 0.5)
+    U[:, OP["soldier"]] += u * (0.3 * sk[:, SK["martial"]] - 0.2 * pp.A[ch])
+    U[:, OP["bandit"]] += u * (1.2 * disp - 1.6 - 1.5 * S.control[p] + 0.3 * np.minimum(pp.griev[ch], 2))
+    U[:, OP["scholar"]] += u * 0.3 * pp.O[ch]
+    U[:, OP["technologist"]] += u * 0.4 * pp.O[ch]
+    U[:, OP["farmer"]] += u * (0.25 * np.minimum(sk[:, SK["farm"]], 1.5) - 0.1 * pp.O[ch])
+    U[:, OP["merchant"]] += u * 0.2 * pp.X[ch]
     # the landless sons of noble houses go to the wars, the church or the court, not to the plough
     nob = pp.noble[ch]
     for opt, bonus in (("soldier", 0.8), ("clergy", 0.5), ("official", 0.6), ("scholar", 0.3)):
-        U[nob, OP[opt]] += bonus
+        U[nob, OP[opt]] += u * bonus
     for opt in ("farmer", "servant", "firm", "craftsman"):
-        U[nob, OP[opt]] -= 1.0
+        U[nob, OP[opt]] -= u * 1.0
     # people stick with what they know: skills, contacts and a place in the village are not
     # thrown away for a small gain
     cur = np.array([OPT_OCC_INV.get(int(o), -1) for o in pp.occ[ch]])

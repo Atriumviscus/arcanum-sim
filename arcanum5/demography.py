@@ -322,8 +322,24 @@ def grow_up(S):
         # and the pull of industry: where machines need people who can read, families keep children
         # at their books longer
         ind = np.clip((S.lever_arr("industry")[st] - 1.0) / 5.0, 0, 1)
-        p = (0.7 * school * np.sqrt(lev) + 0.12 * rich + 0.05 * urban + 0.025 * np.minimum(par_edu, 8)
-             + 0.15 * ind * (urban | rich)) * np.where(rich | urban, 1.0, 0.75)
+        # before cheap books a schooling was a tutor or a cathedral school: money could buy little of it
+        s0 = P.get("schooling_scale", 1.0)
+        if s0 < 1:
+            # Before cheap books a schooling was a tutor, a counting-house or a cathedral school.
+            # The rich could always buy one; lettered parents passed their letters on (a clerk's
+            # son becomes a clerk); the church taught the pious and quick boys it wanted for
+            # itself. What printing changed was everyone else's chances.
+            books = np.clip(s0 + (1 - s0) * (lev - 1.0) / 1.0, s0, 1.0)
+            # "rich" is a place in the world, not a sum of money: the best-off sixth of families
+            cut = np.quantile(fam, 0.84) if len(fam) > 20 else 6 * S.cpi
+            rich = rich & (fam >= cut)
+            chosen = (pp.piety[kids] > 0.7) & (pp.ingen[kids] > 0.3)
+            p = (0.7 * school * np.sqrt(lev) + 0.12 * rich * np.maximum(books, 0.68)
+                 + 0.05 * urban * books + 0.035 * np.minimum(par_edu, 8) * np.maximum(books, 0.6 * (rich | urban))
+                 + 0.25 * chosen + 0.15 * ind * (urban | rich)) * np.where(rich | urban | chosen, 1.0, 0.75)
+        else:
+            p = (0.7 * school * np.sqrt(lev) + 0.12 * rich + 0.05 * urban + 0.025 * np.minimum(par_edu, 8)
+                 + 0.15 * ind * (urban | rich)) * np.where(rich | urban, 1.0, 0.75)
         p = np.clip(p, 0, 0.9)
         pp.edu[kids] += rng.random(len(kids)) < p
         pp.child_nutr[kids] = 0.8 * pp.child_nutr[kids] + 0.2 * np.minimum(pp.nutr_yr[kids], 1.1)

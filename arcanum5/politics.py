@@ -43,6 +43,17 @@ def realm_people(S, si, min_age=18):
     return np.flatnonzero(pp.alive & (S.prov_owner[pp.prov] == si) & (S.age >= min_age))
 
 
+def school_norm(S, si):
+    """How much schooling a government of this age can imagine paying for: little while books are
+    copied by hand, the full measure once printing and the schoolmaster's craft have matured."""
+    s0 = S.P.get("schooling_scale", 1.0)
+    if s0 >= 1:
+        return 1.0
+    st = S.states[si]
+    lev = st.levers.get("education", 1.0) if st.levers else 1.0
+    return float(np.clip(s0 + (1 - s0) * (lev - 1.0) / 1.0, s0, 1.0))
+
+
 def choose_ruler(S, si, reason, quiet=False, forced=None):
     """Find the next ruler under this government's rule of succession."""
     st = S.states[si]
@@ -151,7 +162,7 @@ def change_government(S, si, gov, reason, leader_row=None, ideology=None):
     st.serfdom = g["serfdom"] and st.serfdom if gov != old else st.serfdom
     if not g["serfdom"]:
         st.serfdom = False
-    st.schooling = max(st.schooling * 0.6, g["schooling"])
+    st.schooling = max(st.schooling * 0.6, g["schooling"] * school_norm(S, si))
     st.mage_policy = 2 if g["mage_policy"] == "expel" else 0
     st.persecutes = -1
     S.log.change(si, "government", old=old, new=gov, reason=reason, ideology=ideology)
@@ -419,20 +430,23 @@ def policies(S, si):
             S.log.change(si, "policy", policy="serfdom abolished", reason=why)
             S.log.note("reform", f"{st.name} abolishes serfdom ({why}).", state=si)
     # schooling
+    norm = school_norm(S, si)
+    if st.schooling < GOVERNMENTS[st.gov]["schooling"] * norm:
+        st.schooling = min(GOVERNMENTS[st.gov]["schooling"] * norm, st.schooling + 0.005)   # books get cheaper
     if st.gov in ("Monarchy", "Theocracy", "Junta") and O + C > 0.8 and st.cash > st.revenue_last * 0.5:
-        st.schooling = min(0.45, st.schooling + 0.01)
+        st.schooling = min(0.45 * norm, st.schooling + 0.01)
     # rivalry: a realm whose neighbours read and calculate better fears falling behind (Prussia after
     # 1806, France after 1870: 'the schoolmaster won at Sadowa')
     lit = getattr(S, "literacy_by_state", None)
     if lit is not None and si < len(lit) and st.cash > st.revenue_last * 0.3:
         rivals = [lit[j] for j in range(len(S.states)) if j != si and S.states[j].alive and j < len(lit)]
         if rivals and max(rivals) > lit[si] + 0.15:
-            cap = 0.2 if st.gov in ("Mage-ruled", "Warlord") else 0.7
+            cap = (0.2 if st.gov in ("Mage-ruled", "Warlord") else 0.7) * norm
             st.schooling = min(cap, st.schooling + 0.02)
     # religious persecution by zealous rulers
     if st.persecutes < 0 and piety > 0.8 and O < -0.6 and rng.random() < 0.15:
         mine = realm_people(S, si, 16)
-        rels = np.bincount(pp.religion[mine], minlength=P["religions"])
+        rels = np.bincount(pp.religion[mine], minlength=len(S.religion_names))
         rels[st.religion] = 0
         if rels.max() > 0.05 * len(mine):
             st.persecutes = int(rels.argmax())

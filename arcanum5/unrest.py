@@ -527,10 +527,13 @@ def parties(S):
         s.elite_overproduction = float(aspir.sum() / places)
         for name in ["liberal", "socialist", "zealot", "arcanist", "traditionalist"]:
             k = ID[name]
-            if name == "traditionalist" and s.gov in ("Monarchy", "Theocracy"):
+            # a traditionalist wants the realm as it always was: a king in a kingdom, a council in
+            # an old republic
+            old_form = getattr(s, "gov_start", "Monarchy")
+            target_gov = {"liberal": "Council", "socialist": "Commune", "zealot": "Theocracy", "arcanist": "Mage-ruled",
+                          "traditionalist": old_form if old_form in ("Monarchy", "Council", "Theocracy") else "Monarchy"}[name]
+            if name == "traditionalist" and s.gov in ("Monarchy", "Theocracy") and target_gov in ("Monarchy", "Theocracy"):
                 continue
-            target_gov = {"liberal": "Council", "socialist": "Commune", "zealot": "Theocracy",
-                          "arcanist": "Mage-ruled", "traditionalist": "Monarchy"}[name]
             if s.gov == target_gov:
                 continue
             fol = mine & (pp.ideology == k)

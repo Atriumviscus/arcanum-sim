@@ -622,7 +622,7 @@ def consume(S):
     # goods: clothes, pots and tools are bought as a need once food and fuel are covered; finer
     # things with what's spare beyond half a year's food
     reserve = cost1 * TPY
-    basic = np.minimum(Nh * 0.12, np.maximum(0, left) * 0.5 / ask[ph, GOOD])
+    basic = np.minimum(Nh * P["goods_need"], np.maximum(0, left) * 0.5 / ask[ph, GOOD])
     gwant = basic + (P["goods_propensity"] / TPY * np.maximum(0, left - 0.5 * reserve)) / ask[ph, GOOD]
     D = np.bincount(ph, gwant, minlength=n_prov)
     ration = np.minimum(1.0, S.stock[:, GOOD] / np.maximum(D, 1e-9))

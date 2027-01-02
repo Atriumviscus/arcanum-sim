@@ -1,4 +1,4 @@
-"""Settings and data tables for Arcanum v4.
+"""Settings and data tables for Arcanum v5.
 
 Everything you might want to tune lives here. Numbers are per year unless a name says otherwise.
 The simulation steps in "ticks" (seasons by default); rates are converted inside the code."""
@@ -19,7 +19,8 @@ PARAMS = dict(
     # ---------------- Time ----------------
     settle_years=40,            # the economy runs this long before history starts, so prices, trades and
                                 # wages begin at rest (nobody ages, fights or invents meanwhile)
-    start_year=1750,
+    start_year=1400,            # 1400 (the default: six centuries) or 1750 (the shorter, later history);
+                                # the start year picks a preset from ERA_PRESETS below
     years=250,
     ticks_per_year=4,           # seasons; harvest comes in the autumn tick
     harvest_tick=2,
@@ -61,6 +62,7 @@ PARAMS = dict(
     transport_cost=dict(food=0.02, fuel=0.03, iron=0.025, goods=0.012),   # crowns per unit per cost unit
     price_elasticity=dict(food=1.3, fuel=0.6, iron=0.5, goods=0.5),   # grain: a tenth short, a quarter dearer (King's law)
     base_price=dict(food=1.0, fuel=0.5, iron=2.0, goods=1.2),
+    goods_need=0.12,            # clothes, pots and tools a person must replace each year
     goods_propensity=0.25,      # share of spare wealth spent on goods per year
     service_propensity=0.15,    # share of spare wealth spent on servants, shops and other services per year
     entrepreneur_wealth=25.0,   # wealth needed to found a firm
@@ -116,9 +118,62 @@ PARAMS = dict(
     invention_rate=0.03,        # attempts per year per research-capable person (weighted by quality)
     diffusion=0.04,             # base yearly chance a neighbor learns an invention
 
+    # ---------------- The world at the start (see ERA_PRESETS) ----------------
+    occ_start=dict(farmer=0.72, craftsman=0.09, merchant=0.024, landlord=0.007, clergy=0.013, scholar=0.003,
+                   technologist=0.002, bandit=0.005, idle=0.03, servant=0.06),
+    govs_start=["Monarchy", "Mage-ruled", "Council", "Monarchy", "Theocracy", "Monarchy", "Monarchy",
+                "Council", "Monarchy", "Monarchy", "Mage-ruled", "Monarchy"],
+    edu_scale=1.0,              # starting years of schooling by station, relative to 1750
+    wealth_scale=1.0,
+    schooling_scale=1.0,        # how far states fund schools before printing and cheap books (1 = the table)
+    first_workshops=0.45,       # share of provinces that start with a workshop
+    first_mines=0.6,            # share of known deposits already worked
+    tier1_known=True,           # the press, the musket, the pump... already known at the start
+    invention_mag=(0.01, 0.0045, 10),   # how much an invention moves its levers: base, per tier of its parts, cap
+    know_floor=1.0,             # how much of an inventor's effort bears fruit before print, post and learned
+                                # societies let him build on others' work (rises to 1 with the info lever)
+    plague=False,               # the recurring plague of 1350-1700, fading as quarantine and sanitation improve
+
     # ---------------- Output ----------------
     snapshot_years=25,          # how often to store map snapshots for the report
 )
+
+# What the world is like in the first year. The start year picks one; anything passed to Sim()
+# explicitly wins over the preset.
+ERA_PRESETS = {
+    # After the great plague: four people in five on the land, thin crowns, mighty lords, few who
+    # can read, no guns worth the name, no printing. Everything later has to be found.
+    1400: dict(
+        years=600,
+        start_population=9000,
+        # (farm servants and day-labourers are counted with the servants: on the land all the same)
+        occ_start=dict(farmer=0.67, craftsman=0.09, merchant=0.012, landlord=0.007, clergy=0.018, scholar=0.0015,
+                       technologist=0.0, bandit=0.006, idle=0.03, servant=0.13),
+        govs_start=["Monarchy", "Monarchy", "Council", "Monarchy", "Theocracy", "Monarchy", "Mage-ruled",
+                    "Monarchy", "Council", "Monarchy", "Monarchy", "Mage-ruled"],
+        food_surplus=1.15,
+        goods_need=0.06, goods_propensity=0.15,     # people owned little: a cloak, a pot, a knife
+        edu_scale=0.5, wealth_scale=0.6, schooling_scale=0.25,
+        soldiers_per_capita=0.004, officials_per_capita=0.0015,
+        tax_rate=0.06,
+        crown_authority=0.30,
+        succession_laws=dict(primogeniture=0.40, agnatic=0.25, partible=0.15, elective=0.20),
+        visible_at_start=0.12, first_workshops=0.06, first_mines=0.4,
+        tier1_known=False, know_floor=0.15, invention_mag=(0.003, 0.002, 12),
+        soldier_wage=3.2,       # a man-at-arms with horse and harness cost several labourers' wages
+        levy_pay=0.25,
+        plague=True,
+        homicide_base=0.0014,
+        snapshot_years=50,
+    ),
+    # The eve of industry: the world v4 started in.
+    1750: dict(years=250, start_population=20000),
+}
+
+
+def era_of(start_year):
+    return 1400 if start_year < 1600 else 1750
+
 
 OCCUPATIONS = ["child", "farmer", "laborer", "craftsman", "merchant", "clergy", "soldier", "official",
                "scholar", "technologist", "owner", "landlord", "bandit", "apprentice", "mage", "healer",
